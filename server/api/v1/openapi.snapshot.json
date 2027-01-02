@@ -9344,6 +9344,365 @@
         ]
       }
     },
+    "/me/email-preferences": {
+      "get": {
+        "description": "Read from the database on every call. With the feature off for the account every flag is false and `email` is null.",
+        "operationId": "me.emailPreferences.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Where the letters go; null while the feature is off."
+                    },
+                    "isAvailable": {
+                      "description": "The letters may be offered to the account: the feature is on for it, its welcome bonus was not withheld and the letters are not stopped for good (a spam complaint, a dead address). An unconfirmed address is still available: the switch is then shown disabled.",
+                      "type": "boolean"
+                    },
+                    "isEmailVerified": {
+                      "type": "boolean"
+                    },
+                    "isSubscribed": {
+                      "type": "boolean"
+                    },
+                    "shouldOfferInChat": {
+                      "description": "Ask in a new chat: available, the address was confirmed before the letters began, the user never answered and never closed the question.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "isAvailable",
+                    "isSubscribed",
+                    "isEmailVerified",
+                    "shouldOfferInChat",
+                    "email"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The caller's consent to GIPITI's letters",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "description": "Repeating a call changes nothing. Subscribing: 403 `email_preferences_unavailable` (see `isAvailable`) or `email_not_verified`, 400 `unknown_text_version` for a missing or unknown `textVersion`. Unsubscribing always works. Answers with the state after the change.",
+        "operationId": "me.emailPreferences.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "isSubscribed": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "description": "The screen the user answered on.",
+                    "enum": [
+                      "verify_page",
+                      "chat_banner",
+                      "account"
+                    ],
+                    "type": "string"
+                  },
+                  "textVersion": {
+                    "description": "The version of the consent wording the screen showed. Required to subscribe.",
+                    "maxLength": 32,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "isSubscribed",
+                  "source"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Where the letters go; null while the feature is off."
+                    },
+                    "isAvailable": {
+                      "description": "The letters may be offered to the account: the feature is on for it, its welcome bonus was not withheld and the letters are not stopped for good (a spam complaint, a dead address). An unconfirmed address is still available: the switch is then shown disabled.",
+                      "type": "boolean"
+                    },
+                    "isEmailVerified": {
+                      "type": "boolean"
+                    },
+                    "isSubscribed": {
+                      "type": "boolean"
+                    },
+                    "shouldOfferInChat": {
+                      "description": "Ask in a new chat: available, the address was confirmed before the letters began, the user never answered and never closed the question.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "isAvailable",
+                    "isSubscribed",
+                    "isEmailVerified",
+                    "shouldOfferInChat",
+                    "email"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Subscribe to GIPITI's letters or unsubscribe",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/email-preferences/banner-dismissal": {
+      "post": {
+        "description": "Repeating the call is a 204.",
+        "operationId": "me.emailPreferences.dismissBanner",
+        "responses": {
+          "204": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {},
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Close the question about the letters for good",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/me/favorite-prompts": {
       "get": {
         "description": "The ids of the caller's favourite prompts, as one list. Needs an access token or a browser session. Only prompts that `GET /prompts` offers now are listed: a favourite of a prompt that has been switched off stays stored, is left out here, and reappears if the prompt is switched on again.",

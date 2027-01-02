@@ -28,7 +28,9 @@ import {
 } from "@/components/billing/icons";
 import { toast } from "@/components/toast";
 import { useTranslations } from "@/lib/i18n/translate";
+import { readConsentOffer } from "../_lib/read-consent-offer";
 import styles from "../verify-email.module.css";
+import { ConsentCheckbox } from "./consent-checkbox";
 import { OtpInputs, type OtpStatus } from "./otp-inputs";
 
 const CODE_LENGTH = 6;
@@ -58,6 +60,9 @@ export function VerifyEmailClient({
   const [digits, setDigits] = useState<string[]>(emptyDigits);
   const [status, setStatus] = useState<OtpStatus>("idle");
   const [isDone, setIsDone] = useState(false);
+  const [isConsentOffered, setIsConsentOffered] = useState(false);
+  // One read for the page, however often the effect below runs.
+  const consentOffer = useRef<Promise<boolean> | null>(null);
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [errorKey, setErrorKey] = useState<"statusError" | "statusExpired">(
     "statusError"
@@ -74,6 +79,10 @@ export function VerifyEmailClient({
 
   const lastResendStatus =
     useRef<ResendVerificationActionState["status"]>("idle");
+
+  // `update` changes with every session it reads, and it is a dependency of the
+  // effect below: without this the screen would ask for the session every second.
+  const isSessionRefreshed = useRef(false);
 
   // Reported on its own effect: the one below re-runs when `t` or `update`
   // change, and the ref keeps a repeat run from reporting a result twice.
@@ -118,16 +127,33 @@ export function VerifyEmailClient({
 
     if (resultStatus === "success" || resultStatus === "already_verified") {
       setStatus("ok");
-      const timer = setTimeout(() => {
+      // No bonus means no letters either: nothing to read.
+      consentOffer.current ??=
+        bonusAmount === null ? Promise.resolve(false) : readConsentOffer();
+      const offer = consentOffer.current;
+      let isCancelled = false;
+      const timer = setTimeout(async () => {
+        const isOffered = await offer;
+        if (isCancelled) {
+          return;
+        }
+        setIsConsentOffered(isOffered);
         setIsDone(true);
         // Best-effort JWT refresh so the dashboard sees the verified state.
         // The empty payload makes it a POST, which is what tells the server
         // to re-read the claims from the database; it carries no claims.
+        if (isSessionRefreshed.current) {
+          return;
+        }
+        isSessionRefreshed.current = true;
         update({}).catch(() => {
           // Ignored — the next navigation re-reads the session from the cookie.
         });
       }, OK_TO_DONE_MS);
-      return () => clearTimeout(timer);
+      return () => {
+        isCancelled = true;
+        clearTimeout(timer);
+      };
     }
 
     if (resultStatus === "invalid_code" || resultStatus === "expired_code") {
@@ -152,7 +178,7 @@ export function VerifyEmailClient({
       }, ERROR_RESET_MS);
       return () => clearTimeout(timer);
     }
-  }, [verifyState, t, update]);
+  }, [verifyState, t, update, bonusAmount]);
 
   // React to resend results.
   useEffect(() => {
@@ -213,7 +239,7 @@ export function VerifyEmailClient({
         <div className={styles.navSpacer} />
         {isDone ? (
           <span className={`${styles.pill} ${styles.pillDone}`}>
-            {t("pillVerified")}
+            {t("successPill")}
           </span>
         ) : (
           <span className={`${styles.pill} ${styles.pillWarn}`}>
@@ -229,8 +255,8 @@ export function VerifyEmailClient({
               <CheckIcon />
             </span>
             <h1 className={styles.title}>
-              {t("titleDoneLead")}
-              <em>{t("titleDoneEmphasis")}</em>.
+              {t("successTitleLead")}
+              <em>{t("successTitleEmphasis")}</em>
             </h1>
             <p className={styles.lede}>
               {t("ledeDonePrefix")} <em>{email}</em>{" "}
@@ -240,13 +266,16 @@ export function VerifyEmailClient({
             </p>
             {bonusAmount !== null && (
               <div className={styles.creditBurst}>
-                <span className={styles.creditLabel}>{t("creditLabel")}</span>
+                <span className={styles.creditLabel}>
+                  {t("successCreditLabel")}
+                </span>
                 <span className={styles.creditAmount}>
                   <span className={styles.creditPlus}>+</span>
                   {bonusAmount}
                 </span>
               </div>
             )}
+            {isConsentOffered && <ConsentCheckbox />}
             <div className={styles.actions}>
               <button
                 className={`${styles.btn} ${styles.btnPrimary}`}

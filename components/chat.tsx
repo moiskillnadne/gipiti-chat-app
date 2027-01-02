@@ -9,6 +9,7 @@ import { api } from "@/client/shared/api/orpc-client";
 import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
 import { withStreamLiveness } from "@/components/chat-stream-liveness";
+import { EmptyNewChatContext } from "@/components/email-preferences/empty-new-chat-context";
 import { usePaywallActions } from "@/components/paywall/paywall-context";
 import { usePaywallChat } from "@/components/paywall/use-paywall-chat";
 import { useChatSession } from "@/components/projects/chat/chat-session-context";
@@ -61,7 +62,7 @@ export function Chat({
   initialLastContext?: AppUsage;
 }) {
   const t = useTranslations("chat");
-  const { lockModel, releaseModelLock } = useModel();
+  const { lockModel, releaseModelLock, suggestModel } = useModel();
   const [input, setInput] = useState<string>("");
   const { attachments, setAttachments, uploadsPendingRef, onSelectModel } =
     useModelSwitch(id);
@@ -329,20 +330,39 @@ export function Chat({
   // `prefill`; `query` is the name of older links.
   const prefill = searchParams.get("prefill") ?? searchParams.get("query");
 
+  // A link of a letter names the model too. It is for a new chat only, and the
+  // user's saved model stays as it was.
+  const isNewChat = initialMessages.length === 0;
+  const requestedModel = isNewChat ? searchParams.get("model") : null;
+
   const [hasPrefilled, setHasPrefilled] = useState(false);
 
   useEffect(() => {
-    if (prefill && !hasPrefilled) {
-      setInput(prefill);
-      setHasPrefilled(true);
-      showChatAddress(id);
+    if (hasPrefilled || !(prefill || requestedModel)) {
+      return;
     }
-  }, [prefill, hasPrefilled, id, showChatAddress]);
+    if (prefill) {
+      setInput(prefill);
+    }
+    if (requestedModel) {
+      suggestModel(requestedModel);
+    }
+    setHasPrefilled(true);
+    showChatAddress(id);
+  }, [
+    prefill,
+    requestedModel,
+    hasPrefilled,
+    id,
+    showChatAddress,
+    suggestModel,
+  ]);
 
   useLandingDraft({
     chatId: id,
-    isNewChat: initialMessages.length === 0,
-    prefill,
+    isNewChat,
+    // An address that asks for a model wins over the draft as a text does.
+    prefill: prefill ?? requestedModel,
     hasPrefilled,
     input,
     messageCount: messages.length,
@@ -401,21 +421,25 @@ export function Chat({
 
           <div className="sticky bottom-0 z-1 mx-auto flex w-full max-w-4xl gap-2 border-t-0 bg-background px-2 pb-3 md:px-4 md:pb-4">
             {!isReadonly && (
-              <MultimodalInput
-                attachments={attachments}
-                chatId={id}
-                focusRef={composerFocusRef}
-                input={input}
-                onSelectModel={onSelectModel}
-                questions={composerQuestions}
-                sendMessage={sendTrackedMessage}
-                setAttachments={setAttachments}
-                setInput={setInput}
-                status={reconnect.activeSource ? "submitted" : status}
-                stop={handleStopTurn}
-                uploadsPendingRef={uploadsPendingRef}
-                usage={usage}
-              />
+              <EmptyNewChatContext.Provider
+                value={isNewChat && messages.length === 0}
+              >
+                <MultimodalInput
+                  attachments={attachments}
+                  chatId={id}
+                  focusRef={composerFocusRef}
+                  input={input}
+                  onSelectModel={onSelectModel}
+                  questions={composerQuestions}
+                  sendMessage={sendTrackedMessage}
+                  setAttachments={setAttachments}
+                  setInput={setInput}
+                  status={reconnect.activeSource ? "submitted" : status}
+                  stop={handleStopTurn}
+                  uploadsPendingRef={uploadsPendingRef}
+                  usage={usage}
+                />
+              </EmptyNewChatContext.Provider>
             )}
           </div>
         </div>

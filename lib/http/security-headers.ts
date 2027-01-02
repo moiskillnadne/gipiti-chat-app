@@ -103,6 +103,16 @@ export const SECURITY_HEADER_RULES: HeaderRule[] = [
     has: [{ type: "query", key: "purpose", value: "app" }],
     headers: SIGN_IN_PAGE_HEADER_LIST,
   },
+  // The pages behind the links of GIPITI's letters, and what serves them: the
+  // first of them and the one-click endpoint hold a token in the address.
+  {
+    source: "/email/:path*",
+    headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+  },
+  {
+    source: "/api/email/:path*",
+    headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+  },
   {
     source: "/api/integrations/callback",
     headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

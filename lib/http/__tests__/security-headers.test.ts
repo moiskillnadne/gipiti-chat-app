@@ -23,6 +23,21 @@ describe("SECURITY_HEADER_RULES", () => {
     });
   });
 
+  it.each(["/email/:path*", "/api/email/:path*"])(
+    "should keep the addresses of the letters' links to itself (%s)",
+    (source) => {
+      const index = SECURITY_HEADER_RULES.findIndex(
+        (rule) => rule.source === source
+      );
+
+      // A later rule wins over the site's.
+      expect(index).toBeGreaterThan(1);
+      expect(SECURITY_HEADER_RULES[index]?.headers).toEqual([
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ]);
+    }
+  );
+
   it("should give the app's sign-in page its own policy after the site's", () => {
     const index = SECURITY_HEADER_RULES.findIndex(
       (rule) => rule.source === "/app/sign-in"

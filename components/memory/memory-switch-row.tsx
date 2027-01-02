@@ -12,6 +12,8 @@ export type MemorySwitchRowProps = {
   isOn: boolean;
   /** A change is on its way: presses are ignored, the focus stays. */
   isPending: boolean;
+  /** Nothing can be changed: the switch is dimmed and does not take a press. */
+  isDisabled?: boolean;
   onChange: (isOn: boolean) => void;
 };
 
@@ -22,6 +24,7 @@ export function MemorySwitchRow({
   hint,
   isOn,
   isPending,
+  isDisabled = false,
   onChange,
 }: MemorySwitchRowProps) {
   const labelId = useId();
@@ -50,7 +53,8 @@ export function MemorySwitchRow({
           aria-describedby={hintId}
           aria-disabled={isPending}
           aria-labelledby={labelId}
-          className="-my-2 flex h-11 w-12 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+          className="-my-2 flex h-11 w-12 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:opacity-50"
+          disabled={isDisabled}
           onClick={() => {
             if (!isPending) {
               onChange(!isOn);
