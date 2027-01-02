@@ -15,12 +15,12 @@ describe("isEditionNoticeDue", () => {
   });
 
   it("is due again when an earlier edition's notice was closed", () => {
-    expect(isEditionNoticeDue("2026-12-28", WHILE_SHOWN)).toBe(true);
+    expect(isEditionNoticeDue("2027-01-02", WHILE_SHOWN)).toBe(true);
   });
 
-  it("is shown through 2027-02-03 and not after", () => {
-    const lastMinute = new Date("2027-02-03T23:59:00+03:00");
-    const nextDay = new Date("2027-02-04T00:00:00+03:00");
+  it("is shown through 2027-02-04 and not after", () => {
+    const lastMinute = new Date("2027-02-04T23:59:00+03:00");
+    const nextDay = new Date("2027-02-05T00:00:00+03:00");
 
     expect(isEditionNoticeDue(undefined, lastMinute)).toBe(true);
     expect(isEditionNoticeDue(undefined, nextDay)).toBe(false);
