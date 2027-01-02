@@ -3,7 +3,7 @@ import {
   isConsentTextVersion,
 } from "@/lib/email-preferences/consent-text";
 import { db } from "@/server/db/connection";
-import type { EmailConsentSource } from "@/server/db/schema";
+import type { EmailConsent, EmailConsentSource } from "@/server/db/schema";
 import { isLettersAccount } from "@/server/modules/email-preferences/eligibility";
 import { lockLettersAccount } from "@/server/modules/email-preferences/queries/account";
 import {
@@ -11,6 +11,7 @@ import {
   insertConsent,
 } from "@/server/modules/email-preferences/queries/consents";
 import { findEmailState } from "@/server/modules/email-preferences/queries/email-state";
+import { isRecentLinkWithdrawal } from "@/server/modules/email-preferences/resubscribe-window";
 
 export type SubscriptionRefusal =
   /** No wording version, or not one of the screen it came from. */
@@ -19,9 +20,9 @@ export type SubscriptionRefusal =
   | "email_preferences_unavailable"
   | "email_not_verified";
 
-export type SetSubscriptionResult =
+export type SetSubscriptionResult<Reason = never> =
   | { kind: "ok" }
-  | { kind: "refused"; reason: SubscriptionRefusal };
+  | { kind: "refused"; reason: SubscriptionRefusal | Reason };
 
 export type SetSubscriptionInput = {
   userId: string;
@@ -53,6 +54,56 @@ const isShownWording = (
     isConsentTextVersion(textVersion, wording)
   );
 
+/** `checkLatest` refuses a change for the sake of the consent in force. */
+const changeSubscription = async <Reason>(
+  { userId, isSubscribed, source, textVersion }: SetSubscriptionInput,
+  checkLatest?: (latest: EmailConsent | undefined) => Reason | null
+): Promise<SetSubscriptionResult<Reason>> => {
+  if (isSubscribed && !isShownWording(textVersion, source)) {
+    return { kind: "refused", reason: "unknown_text_version" };
+  }
+
+  return await db.transaction(
+    async (tx): Promise<SetSubscriptionResult<Reason>> => {
+      const account = await lockLettersAccount(userId, tx);
+
+      if (isSubscribed) {
+        const state = await findEmailState(userId, tx);
+        if (!isLettersAccount(account) || state?.stoppedAt) {
+          return { kind: "refused", reason: "email_preferences_unavailable" };
+        }
+        if (!account.emailVerified) {
+          return { kind: "refused", reason: "email_not_verified" };
+        }
+      }
+
+      const latest = await findLatestConsent(userId, tx);
+      const refusal = checkLatest?.(latest);
+      if (refusal) {
+        return { kind: "refused", reason: refusal };
+      }
+
+      const wasSubscribed = latest?.isGranted ?? false;
+      if (!account || wasSubscribed === isSubscribed) {
+        return { kind: "ok" };
+      }
+
+      await insertConsent(
+        {
+          userId,
+          isGranted: isSubscribed,
+          email: account.email,
+          source,
+          textVersion: isSubscribed ? (textVersion ?? null) : null,
+        },
+        tx
+      );
+
+      return { kind: "ok" };
+    }
+  );
+};
+
 /**
  * Gives or withdraws the consent to GIPITI's letters. A row is written only
  * when the state changes, so a repeat does nothing. Granting needs an account
@@ -60,46 +111,25 @@ const isShownWording = (
  * check. Creates no `EmailState` row: a missing one means the job has not yet
  * decided about the welcome letter.
  */
-export const setSubscription = async ({
+export const setSubscription = (
+  input: SetSubscriptionInput
+): Promise<SetSubscriptionResult> => changeSubscription<never>(input);
+
+/**
+ * Takes back an unsubscribe that a link has made within the last hour, and
+ * nothing else; checked under the same lock as the write.
+ */
+export const restoreSubscription = ({
   userId,
-  isSubscribed,
-  source,
   textVersion,
-}: SetSubscriptionInput): Promise<SetSubscriptionResult> => {
-  if (isSubscribed && !isShownWording(textVersion, source)) {
-    return { kind: "refused", reason: "unknown_text_version" };
-  }
-
-  return await db.transaction(async (tx): Promise<SetSubscriptionResult> => {
-    const account = await lockLettersAccount(userId, tx);
-
-    if (isSubscribed) {
-      const state = await findEmailState(userId, tx);
-      if (!isLettersAccount(account) || state?.stoppedAt) {
-        return { kind: "refused", reason: "email_preferences_unavailable" };
-      }
-      if (!account.emailVerified) {
-        return { kind: "refused", reason: "email_not_verified" };
-      }
-    }
-
-    const latest = await findLatestConsent(userId, tx);
-    const wasSubscribed = latest?.isGranted ?? false;
-    if (!account || wasSubscribed === isSubscribed) {
-      return { kind: "ok" };
-    }
-
-    await insertConsent(
-      {
-        userId,
-        isGranted: isSubscribed,
-        email: account.email,
-        source,
-        textVersion: isSubscribed ? (textVersion ?? null) : null,
-      },
-      tx
-    );
-
-    return { kind: "ok" };
-  });
-};
+}: {
+  userId: string;
+  textVersion: string;
+}): Promise<SetSubscriptionResult<"no_recent_unsubscribe">> =>
+  changeSubscription(
+    { userId, isSubscribed: true, source: "email_link", textVersion },
+    (latest) =>
+      isRecentLinkWithdrawal(latest, new Date())
+        ? null
+        : "no_recent_unsubscribe"
+  );

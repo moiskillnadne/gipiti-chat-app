@@ -21,8 +21,15 @@ import {
   user,
 } from "@/server/db/schema";
 import { isLifecycleEmailsEnabled } from "@/server/flags";
+import { eraseAccount } from "@/server/modules/account-deletion/erase-account";
 import { closeBanner } from "@/server/modules/email-preferences/close-banner";
 import { getSubscription } from "@/server/modules/email-preferences/get-subscription";
+import {
+  readLink,
+  resubscribeByLink,
+  unsubscribeByLink,
+} from "@/server/modules/email-preferences/link-actions";
+import { createLinkToken } from "@/server/modules/email-preferences/link-token";
 import { loadEmailPreferences } from "@/server/modules/email-preferences/load-email-preferences";
 import { setSubscription } from "@/server/modules/email-preferences/set-subscription";
 import { stopEmails } from "@/server/modules/email-preferences/stop-emails";
@@ -80,6 +87,10 @@ const readStates = (userId: string): Promise<EmailState[]> =>
 const shouldOffer = async (userId: string): Promise<boolean | undefined> =>
   (await loadEmailPreferences(userId))?.shouldOfferInChat;
 
+afterAll(async () => {
+  await closeDatabaseConnection();
+});
+
 describe("consent to the letters against a real database", () => {
   beforeEach(async () => {
     // The flag service is outside the process; the flag is on in these tests.
@@ -89,10 +100,6 @@ describe("consent to the letters against a real database", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  afterAll(async () => {
-    await closeDatabaseConnection();
   });
 
   it("keeps the history of a grant, a withdrawal and a grant", async () => {
@@ -284,5 +291,89 @@ describe("consent to the letters against a real database", () => {
       isEmailVerified: false,
       shouldOfferInChat: false,
     });
+  });
+
+  it("writes nothing for an account that is being deleted", async () => {
+    const userId = await seedOldAccount();
+
+    const [erased] = await Promise.all([
+      eraseAccount({ userId, tokenVersion: 0 }),
+      grant(userId),
+      stopEmails({ userId, reason: "bounce" }),
+      closeBanner(userId),
+    ]);
+
+    expect(erased.kind).toBe("erased");
+    await expect(readConsents(userId)).resolves.toEqual([]);
+    await expect(readStates(userId)).resolves.toEqual([]);
+  });
+});
+
+describe("taking an unsubscribe back by a link", () => {
+  beforeEach(async () => {
+    await resetMoneyTables();
+  });
+
+  const tokenOf = (userId: string): string =>
+    createLinkToken({ userId, purpose: "unsubscribe" });
+
+  const resubscribe = (userId: string): ReturnType<typeof resubscribeByLink> =>
+    resubscribeByLink(tokenOf(userId), CONSENT_TEXT_VERSIONS.resubscribe);
+
+  const canResubscribe = async (userId: string): Promise<boolean | undefined> =>
+    (await readLink({ token: tokenOf(userId), purpose: "unsubscribe" }))
+      ?.canResubscribe;
+
+  const REFUSED = { kind: "refused", reason: "no_recent_unsubscribe" };
+
+  it("works just after the unsubscribe, and once", async () => {
+    const userId = await seedAccount();
+    await grant(userId);
+
+    const unsubscribed = await unsubscribeByLink(tokenOf(userId), "one_click");
+    await unsubscribeByLink(tokenOf(userId), "email_link");
+
+    expect(unsubscribed).toMatchObject({ canResubscribe: true });
+    await expect(resubscribe(userId)).resolves.toMatchObject({ kind: "done" });
+    await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
+    const consents = await readConsents(userId);
+    expect(consents.map((row) => row.isGranted)).toEqual([true, false, true]);
+  });
+
+  it("does not undo a withdrawal made in the account", async () => {
+    const userId = await seedAccount();
+    await grant(userId);
+    await setSubscription({ userId, isSubscribed: false, source: "account" });
+
+    await expect(
+      unsubscribeByLink(tokenOf(userId), "email_link")
+    ).resolves.toMatchObject({ canResubscribe: false });
+    await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
+    await expect(readConsents(userId)).resolves.toHaveLength(2);
+  });
+
+  it("does not work an hour after the unsubscribe", async () => {
+    const userId = await seedAccount();
+    await grant(userId);
+    await withdraw(userId);
+    await db
+      .update(emailConsent)
+      .set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
+      .where(eq(emailConsent.userId, userId));
+
+    await expect(canResubscribe(userId)).resolves.toBe(false);
+    await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
+    await expect(getSubscription(userId)).resolves.toMatchObject({
+      isSubscribed: false,
+    });
+  });
+
+  it("does not subscribe whoever never agreed", async () => {
+    const userId = await seedAccount();
+
+    await unsubscribeByLink(tokenOf(userId), "one_click");
+
+    await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
+    await expect(readConsents(userId)).resolves.toEqual([]);
   });
 });
