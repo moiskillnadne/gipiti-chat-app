@@ -19,14 +19,18 @@ const PAYMENT_ROW_TYPES_SQL: SQL = sql`${transaction.type} IN ('subscription_pur
 /**
  * The card charge of a row, in SQL: the same rule as `chargedMinorOf`
  * (`payment-history.ts`). A top-up row credits the pool 1:1, so `amount` is the
- * charge; a subscription row's charge is `subscription_balance_after`, because
- * the pool is reset exactly to the plan price. A unit test pins the two
- * together.
+ * charge; a subscription row's charge is `metadata.chargedMinor` when the card
+ * paid something else than the pool got, and `subscription_balance_after`
+ * otherwise, because the pool is reset exactly to the plan price. A unit test
+ * pins the two together.
  */
 export const cardChargeMinorSql: SQL = sql`(
   CASE
     WHEN ${transaction.type} = 'topup_purchase' THEN ${transaction.amount}
-    ELSE ${transaction.subscriptionBalanceAfter}
+    ELSE coalesce(
+      (${transaction.metadata} ->> 'chargedMinor')::bigint,
+      ${transaction.subscriptionBalanceAfter}
+    )
   END
 )`;
 

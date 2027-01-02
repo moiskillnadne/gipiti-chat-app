@@ -10,7 +10,10 @@ export type SubscriptionPayment = {
   userId: string;
   plan: Subscription;
   currencyCode: string;
+  /** What the card paid. */
   amountMinor: number;
+  /** What the charge puts on the balance: the catalog price. */
+  creditedMinor: number;
   transactionId: string | null;
   sessionId: string | null;
   externalSubscriptionId: string | null;
@@ -24,8 +27,12 @@ type RecordOptions = {
   now: Date;
 };
 
-const buildMarks = ({ isCredited, poolResetId }: RecordOptions) => ({
+const buildMarks = (
+  { amountMinor, creditedMinor }: SubscriptionPayment,
+  { isCredited, poolResetId }: RecordOptions
+) => ({
   ...(isCredited ? {} : { isNotCredited: true }),
+  ...(isCredited && creditedMinor !== amountMinor ? { creditedMinor } : {}),
   ...(poolResetId ? { poolResetId } : {}),
 });
 
@@ -35,7 +42,7 @@ const markSucceeded = async (
   options: RecordOptions,
   executor: DatabaseExecutor
 ): Promise<void> => {
-  const marks = buildMarks(options);
+  const marks = buildMarks(payment, options);
 
   await executor
     .update(paymentIntent)
@@ -115,7 +122,7 @@ const upsertBySession = async (
     metadata: {
       subscriptionCode: plan.code,
       billingPeriod: `${plan.billingPeriodCount} ${plan.billingPeriod}`,
-      ...buildMarks(options),
+      ...buildMarks(payment, options),
     },
   });
 };

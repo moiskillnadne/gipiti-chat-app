@@ -37,20 +37,35 @@ export type ApplyRefundResult =
  * Decide how much of a refund comes back off the balance. The debit floors at
  * zero: money the user already spent is the merchant's loss, and the other
  * pool (separately paid money) is never touched.
+ *
+ * A payment that put more on the balance than the card paid (a discounted
+ * charge) is taken back in the same proportion, as the difference of floored
+ * cumulative shares, so that partial refunds add up to the whole.
  */
 export function planRefundDebit({
   refundAmount,
   poolBalance,
   paymentAmount,
+  creditedAmount = paymentAmount,
   previouslyRefundedAmount,
 }: {
   refundAmount: number;
   poolBalance: number;
   paymentAmount: number;
+  /** What the payment put on the balance. */
+  creditedAmount?: number;
   previouslyRefundedAmount: number;
 }): RefundDebitPlan {
+  const creditedShare = (refunded: number): number =>
+    Math.floor((refunded * creditedAmount) / paymentAmount);
+  const creditedBack =
+    creditedAmount === paymentAmount
+      ? refundAmount
+      : creditedShare(previouslyRefundedAmount + refundAmount) -
+        creditedShare(previouslyRefundedAmount);
+
   return {
-    debitAmount: Math.max(0, Math.min(refundAmount, poolBalance)),
+    debitAmount: Math.max(0, Math.min(creditedBack, poolBalance)),
     isFullyRefunded: previouslyRefundedAmount + refundAmount >= paymentAmount,
   };
 }
@@ -183,6 +198,7 @@ export async function applyPaymentRefund({
           ? row.topupAmount
           : row.subscriptionAmount,
       paymentAmount: intent.amount,
+      creditedAmount: intent.metadata?.creditedMinor,
       previouslyRefundedAmount: refundedSoFar,
     });
 

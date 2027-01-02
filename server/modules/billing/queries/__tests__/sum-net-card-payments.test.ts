@@ -28,11 +28,24 @@ describe("cardChargeMinorSql", () => {
     expect(renderedSql).toContain(
       `"type" = 'topup_purchase' THEN "Transaction"."amount"`
     );
-    expect(renderedSql).toContain(
-      `ELSE "Transaction"."subscription_balance_after"`
+    expect(renderedSql.replace(/\s+/g, " ")).toContain(
+      `ELSE coalesce( ("Transaction"."metadata" ->> 'chargedMinor')::bigint, "Transaction"."subscription_balance_after" )`
     );
     expect(topupCharge).toBe(700);
     expect(renewalCharge).toBe(1500);
+  });
+
+  it("reads a discounted charge from the row, like chargedMinorOf", () => {
+    // Act
+    const charge = chargedMinorOf({
+      type: "subscription_renewal",
+      amount: 900,
+      subscriptionBalanceAfter: 1500,
+      metadata: { chargedMinor: 1000 },
+    });
+
+    // Assert
+    expect(charge).toBe(1000);
   });
 });
 
