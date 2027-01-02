@@ -131,3 +131,6 @@ export type MemoryDto = ApiOutputs["memory"]["get"];
 export type MemoryFactDto = MemoryDto["items"][number];
 
 export type SignInMethodsDto = ApiOutputs["me"]["signInMethods"]["list"];
+
+/** The consent to GIPITI's letters, as `GET /me/email-preferences` answers. */
+export type EmailPreferencesDto = ApiOutputs["me"]["emailPreferences"]["get"];

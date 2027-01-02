@@ -279,6 +279,25 @@ export const isRetentionDiscountEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+// GIPITI's letters after an address is confirmed: sending them, the consent
+// checkbox, the chat banner and the row in the account. Unsubscribing works
+// whatever the value.
+//
+// No `defaultValue`, on purpose, as at `isNewLandingEnabled`: the job that sends
+// the letters has to tell a failed read from "off". Read it through
+// `server/http/read-lifecycle-emails-flag.ts`, which counts a failure as off
+// for the screens.
+export const isLifecycleEmailsEnabled = flag<boolean, UserEntities>({
+  key: "isLifecycleEmailsEnabled",
+  description: "Sends GIPITI's letters and shows the consent to them",
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 // The page of the Android app (`/app`), its downloads and the links to them.
 export const isAppPageEnabled = flag<boolean, UserEntities>({
   key: "isAppPageEnabled",
