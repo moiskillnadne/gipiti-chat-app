@@ -14,6 +14,7 @@ import {
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
+import { findDiscountedCharge } from "@/server/modules/subscription/discount/find-discount";
 import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
 import { toLogSafePlan } from "@/server/webhooks/cloudpayments/log-safe-rows";
 
@@ -203,6 +204,16 @@ export async function handleCheckWebhook(
   );
 
   if (receivedMinor !== expectedAmount) {
+    // Only the recurrent of a discounted subscription may charge its price.
+    const discounted = await findDiscountedCharge({
+      userId: users[0].id,
+      externalSubscriptionId: SubscriptionId,
+      amountMinor: receivedMinor,
+    });
+    if (discounted) {
+      return Response.json({ code: 0 });
+    }
+
     console.error(
       `[CloudPayments:Check] Check: amount mismatch. Expected ${expectedAmount}, got ${receivedMinor}`
     );

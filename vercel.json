@@ -21,6 +21,10 @@
       "schedule": "30 * * * *"
     },
     {
+      "path": "/api/cron/subscription-discounts",
+      "schedule": "45 * * * *"
+    },
+    {
       "path": "/api/cron/memory",
       "schedule": "0/10 * * * *"
     },

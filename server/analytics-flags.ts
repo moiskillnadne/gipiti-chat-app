@@ -4,9 +4,11 @@ import {
   isAnswerStepsEnabled,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isChatSearchEnabled,
   isClaudeThoughtTitlesEnabled,
   isPaywallEnabled,
   isReferralProgramEnabled,
+  isRetentionDiscountEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
 
@@ -19,9 +21,11 @@ const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isAnswerStepsEnabled,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isChatSearchEnabled,
   isClaudeThoughtTitlesEnabled,
   isPaywallEnabled,
   isReferralProgramEnabled,
+  isRetentionDiscountEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(
     Object.values(INTEGRATION_FLAGS).map((integrationFlag) => [

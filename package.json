@@ -51,9 +51,9 @@
     "@vercel/blob": "^0.24.1",
     "@vercel/flags-core": "1.7.0",
     "@vercel/functions": "^4.0.8",
-    "@vercel/otel": "^1.12.0",
+    "@vercel/otel": "^2.3.0",
     "@vercel/speed-insights": "^2.0.0",
-    "@vercel/toolbar": "^0.2.6",
+    "@vercel/toolbar": "^0.2.9",
     "@xmldom/xmldom": "^0.8.15",
     "ai": "7.1.1",
     "bcrypt-ts": "^5.0.2",
@@ -106,7 +106,7 @@
     "usehooks-ts": "^3.1.0",
     "ws": "8.23.4",
     "yet-another-react-lightbox": "^3.32.2",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.2.2",
@@ -122,7 +122,7 @@
     "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "4.1.12",
     "baseline-browser-mapping": "^2.11.37",
-    "drizzle-kit": "^0.25.0",
+    "drizzle-kit": "^0.31.11",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.19.1",
@@ -136,7 +136,7 @@
       "pptxgenjs@4.0.1": "patches/pptxgenjs@4.0.1.patch"
     },
     "overrides": {
-      "streamdown>mermaid": "^11.16.1",
+      "streamdown>mermaid": "^11.17.2",
       "@vercel/blob>undici": "^6.29.1",
       "browserslist@4": "^4.28.7",
       "cross-spawn@7": "^7.1.1",
@@ -151,7 +151,21 @@
       "mdast-util-to-hast@13": "^13.2.1",
       "svgo@3": "^3.3.5",
       "trpc-cli>@trpc/server": "^11.8.0",
-      "ultracite>vitest": "$vitest"
+      "ultracite>vitest": "$vitest",
+      "ultracite>zod": "$zod",
+      "trpc-cli>zod": "$zod",
+      "@vercel/cli-config>zod": "$zod",
+      "pptxgenjs>image-size": "^2.4.0",
+      "@tailwindcss/typography>postcss-selector-parser": "^6.1.6",
+      "@tinyhttp/res>@tinyhttp/send": "^2.2.14",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.12",
+      "katex@0.16": "^0.19.8",
+      "js-yaml@4": "^4.3.3",
+      "semver@6": "^6.3.2",
+      "semver@7": "^7.8.6",
+      "uuid@11": "^11.1.1",
+      "hast-util-raw@9": "^9.2.2",
+      "hast-util-from-html@2": "^2.1.0"
     }
   }
 }

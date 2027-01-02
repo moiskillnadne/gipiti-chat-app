@@ -21,8 +21,8 @@ export const maxDuration = 800;
 export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
-  chatId: z.string().uuid(),
-  afterMessageId: z.string().uuid().optional(),
+  chatId: z.guid(),
+  afterMessageId: z.guid().optional(),
 });
 
 export async function GET(

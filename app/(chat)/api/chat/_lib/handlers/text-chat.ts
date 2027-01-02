@@ -19,7 +19,7 @@ import { systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestTemplate } from "@/lib/ai/resolve-latest-template";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
-import { hasIntegrationData } from "@/lib/messages/integration-data";
+import { hasPrivateToolData } from "@/lib/messages/integration-data";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { appendBalanceCutNotice, isCutByBalance } from "../balance-cut-notice";
@@ -461,9 +461,9 @@ async function streamTextTurn(
 
   let isBalanceForced = false;
   const holdsPrivateText =
-    Boolean(ctx.fileProjectId || ctx.integrations?.length) ||
+    Boolean(ctx.fileProjectId || ctx.integrations?.length || ctx.chatSearch) ||
     hasMemoryFacts(ctx.memory) ||
-    hasIntegrationData(ctx.uiMessages);
+    hasPrivateToolData(ctx.uiMessages);
 
   watchdog.start();
   const result = streamText({
@@ -528,8 +528,8 @@ async function streamTextTurn(
     },
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
-      // Spans must not carry the text of project files, of connected services
-      // or of remembered facts: not the prompt, not what a tool returned, and
+      // Spans must not carry the text of project files, of connected services,
+      // of past chats or of remembered facts: not the prompt, not what a tool returned, and
       // not an answer or a tool call, which can repeat them.
       shouldRecordInputs: !(
         hasInlineFileData(chatMessages) || holdsPrivateText

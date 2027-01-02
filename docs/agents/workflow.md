@@ -104,6 +104,13 @@ A new feature is created off. The manager may turn it on for the owner's account
 for everyone is done by the main session after the owner says so. Old code and the flag are removed
 in a separate PR after that.
 
+Launch date (owner, 2027-01-02): a feature that is not about money goes to everyone the day it is
+ready. Never plan or advise "not before the new edition takes effect" for it. By clause 18.1 of the
+offer only changes about money (prices, payment, charges, balance, subscription, top-ups, bonuses,
+referrals, refunds) wait 7 days; the rest takes effect on publication, so such an edition is dated the
+day it is published. The new 18.1 itself binds existing users from 2027-01-09. Turning a flag on for
+everyone still needs the owner's yes.
+
 ## State file
 
 `.claude/runs/<plan slug>/state.md` in the main checkout, not in git. The manager rewrites it after every

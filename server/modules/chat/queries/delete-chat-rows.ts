@@ -2,6 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type Chat, chat, message, stream, vote } from "@/server/db/schema";
+import { forgetDeletedChat } from "@/server/modules/chat-search/forget-deleted-chat";
 import { queueBlobsOfMessages } from "@/server/modules/uploads/queries/blob-deletions";
 
 /**
@@ -15,11 +16,16 @@ export const deleteChatRows = async (
   executor: DatabaseExecutor = db
 ): Promise<Chat | undefined> => {
   // No message can be added while the chat row is locked.
-  await executor
-    .select({ id: chat.id })
+  const [locked] = await executor
+    .select({ id: chat.id, userId: chat.userId })
     .from(chat)
     .where(eq(chat.id, chatId))
     .for("update");
+  // The user's other chats may store what was read from this one. Deleting
+  // every chat of the user (below) leaves no such chat.
+  if (locked) {
+    await forgetDeletedChat({ userId: locked.userId, chatId }, executor);
+  }
   await queueBlobsOfMessages(eq(message.chatId, chatId), executor);
 
   await executor.delete(vote).where(eq(vote.chatId, chatId));

@@ -4524,6 +4524,11 @@
                                     "file": {
                                       "type": "string"
                                     },
+                                    "page": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
                                     "prompt": {
                                       "type": "string"
                                     },
@@ -4601,6 +4606,31 @@
                                       "format": "uuid",
                                       "type": "string"
                                     },
+                                    "chatId": {
+                                      "description": "The past chat that was read.",
+                                      "type": "string"
+                                    },
+                                    "chats": {
+                                      "description": "The past chats a search found.",
+                                      "items": {
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "lastMessageAt": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
                                     "csvUrl": {
                                       "type": "string"
                                     },
@@ -4620,9 +4650,17 @@
                                     "imageUrl": {
                                       "type": "string"
                                     },
+                                    "isDeleted": {
+                                      "description": "The chat that was read has been deleted since.",
+                                      "type": "boolean"
+                                    },
                                     "isEmailBonusOffered": {
                                       "description": "Confirming the email would add a bonus.",
                                       "type": "boolean"
+                                    },
+                                    "lastMessageAt": {
+                                      "description": "ISO 8601, UTC: the last message of the chat that was read.",
+                                      "type": "string"
                                     },
                                     "markdownUrl": {
                                       "type": "string"
@@ -4660,6 +4698,10 @@
                                       },
                                       "type": "array"
                                     },
+                                    "scope": {
+                                      "description": "One of: account, project; clients must accept other values. Which past chats were looked into: those outside projects, or the project's.",
+                                      "type": "string"
+                                    },
                                     "status": {
                                       "description": "One of: shown, pending, running, succeeded, failed, denied, expired, unknown, gone; clients must accept other values. `shown`: questions were put to the user. The rest is what became of a change in a connected service: `pending` waits for the user, who approves or declines it (see `actionId`); `unknown`: sent, and nobody knows how it ended; `gone`: no longer kept.",
                                       "type": "string"
@@ -4695,7 +4737,7 @@
                                   "type": "string"
                                 },
                                 "type": {
-                                  "description": "One of: text, reasoning, file, source-url, tool-webSearch, tool-extractUrl, tool-readProjectFile, tool-calculator, tool-findIntegrationTools, tool-callIntegrationTool, tool-askUser, tool-generateImage, tool-generatePdf, tool-generateDocx, tool-generateMarkdown, tool-generateTxt, tool-generateCsv, tool-generatePptx, data-mediaGeneration, data-imageGenerationFinish, data-videoGenerationFinish, data-interrupted, data-balanceNotice, unknown. Clients must accept other values.",
+                                  "description": "One of: text, reasoning, file, source-url, tool-webSearch, tool-extractUrl, tool-readProjectFile, tool-calculator, tool-findIntegrationTools, tool-callIntegrationTool, tool-askUser, tool-searchChats, tool-readChat, tool-generateImage, tool-generatePdf, tool-generateDocx, tool-generateMarkdown, tool-generateTxt, tool-generateCsv, tool-generatePptx, data-mediaGeneration, data-imageGenerationFinish, data-videoGenerationFinish, data-interrupted, data-balanceNotice, unknown. Clients must accept other values.",
                                   "type": "string"
                                 },
                                 "url": {
@@ -13193,6 +13235,150 @@
                               "description": "ISO 8601, UTC.",
                               "type": "string"
                             },
+                            "discount": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "chargesLeft": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "status": {
+                                      "description": "`active`: the next charges are at `price`. `pending`: the payment provider has not confirmed the discount yet, so the next charge is either `price` or the full one. One of: pending, active. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "price",
+                                    "chargesLeft",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount taken instead of cancelling, while it has charges left. Null otherwise."
+                            },
+                            "discountOffer": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each discounted charge is due, the first one first.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "fullPrice": {
+                                      "description": "The plan price: what each discounted charge still puts on the balance, and what is charged after them.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "price",
+                                    "fullPrice",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount that may be offered to a user who is cancelling, taken with `POST /me/subscription/discount`. Null when there is none to offer, or when that could not be learned in time. Computed by `GET /me/subscription` and that POST only; null in every other answer."
+                            },
                             "displayName": {
                               "anyOf": [
                                 {
@@ -13248,7 +13434,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "The next charge. For `past_due` it is the next retry and `amount` is null. Null when `state` is `cancelled` or `none`."
+                              "description": "The next charge. `amount` is the discounted price while `discount` has charges left. For `past_due` it is the next retry and `amount` is null; `amount` is also null while `discount.status` is `pending`, when it is not known which price will be charged. Null when `state` is `cancelled` or `none`."
                             },
                             "planCode": {
                               "description": "For example `basic_monthly`.",
@@ -13302,7 +13488,9 @@
                             "cancelledAt",
                             "price",
                             "nextPayment",
-                            "cardMask"
+                            "cardMask",
+                            "discount",
+                            "discountOffer"
                           ],
                           "type": "object"
                         },
@@ -13365,6 +13553,386 @@
           }
         ],
         "summary": "The user's subscription",
+        "tags": [
+          "me",
+          "subscription"
+        ]
+      }
+    },
+    "/me/subscription/discount": {
+      "post": {
+        "description": "Lowers the next charges of the caller's subscription, as `discountOffer` of `GET /me/subscription` describes. Nothing is charged now. An account gets the discount once. Every outcome is answered 200 in `outcome`. The request waits for the payment provider and can take about 40 s; with no answer to it, send it again, which is safe. Needs an access token or a browser session.",
+        "operationId": "me.subscription.acceptDiscount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "outcome": {
+                      "description": "`accepted` and `already_accepted`: the discount is on. `not_eligible` and `declined`: nothing changed. `unknown`: the payment provider did not answer; nothing was charged, and sending the request again is safe. One of: accepted, already_accepted, not_eligible, declined, unknown. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "subscription": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "billingPeriod": {
+                              "description": "One of: daily, weekly, monthly, annual. Clients must accept other values.",
+                              "type": "string"
+                            },
+                            "cancelAtPeriodEnd": {
+                              "type": "boolean"
+                            },
+                            "cancelledAt": {
+                              "anyOf": [
+                                {
+                                  "description": "ISO 8601, UTC.",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cardMask": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The masked card number of the payment method, if one is stored."
+                            },
+                            "currentPeriodEnd": {
+                              "description": "ISO 8601, UTC.",
+                              "type": "string"
+                            },
+                            "currentPeriodStart": {
+                              "description": "ISO 8601, UTC.",
+                              "type": "string"
+                            },
+                            "discount": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "chargesLeft": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "status": {
+                                      "description": "`active`: the next charges are at `price`. `pending`: the payment provider has not confirmed the discount yet, so the next charge is either `price` or the full one. One of: pending, active. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "price",
+                                    "chargesLeft",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount taken instead of cancelling, while it has charges left. Null otherwise."
+                            },
+                            "discountOffer": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each discounted charge is due, the first one first.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "fullPrice": {
+                                      "description": "The plan price: what each discounted charge still puts on the balance, and what is charged after them.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "price",
+                                    "fullPrice",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount that may be offered to a user who is cancelling, taken with `POST /me/subscription/discount`. Null when there is none to offer, or when that could not be learned in time. Computed by `GET /me/subscription` and that POST only; null in every other answer."
+                            },
+                            "displayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextPayment": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "amount": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "amountMinor": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            },
+                                            "currencyCode": {
+                                              "maxLength": 3,
+                                              "minLength": 3,
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "amountMinor",
+                                            "currencyCode"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "date": {
+                                      "description": "ISO 8601, UTC.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "date",
+                                    "amount"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The next charge. `amount` is the discounted price while `discount` has charges left. For `past_due` it is the next retry and `amount` is null; `amount` is also null while `discount.status` is `pending`, when it is not known which price will be charged. Null when `state` is `cancelled` or `none`."
+                            },
+                            "planCode": {
+                              "description": "For example `basic_monthly`.",
+                              "type": "string"
+                            },
+                            "price": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The plan price per billing period in the account's currency; null when the plan has no active price in it."
+                            },
+                            "state": {
+                              "description": "What the status and the dates mean for the user, as the website decides it: `active`; `cancelled` (will not renew, access until `currentPeriodEnd`); `past_due` (the last charge failed); `none` (the subscription has ended or expired, the user is on the free tier). Clients show this and do not derive it again. Use `state`, not `hasActiveSubscription` of `GET /me`, for what to render: `state` ignores a period end that has passed unless the subscription is cancelled, so until the renewal webhook or cron runs the two can differ.",
+                              "type": "string"
+                            },
+                            "status": {
+                              "description": "The stored status of the subscription.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "planCode",
+                            "displayName",
+                            "billingPeriod",
+                            "status",
+                            "state",
+                            "currentPeriodStart",
+                            "currentPeriodEnd",
+                            "cancelAtPeriodEnd",
+                            "cancelledAt",
+                            "price",
+                            "nextPayment",
+                            "cardMask",
+                            "discount",
+                            "discountOffer"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The subscription as it is after the request."
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "subscription"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Take the discount instead of cancelling",
         "tags": [
           "me",
           "subscription"
@@ -13540,6 +14108,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "isChatSearchEnabled": {
+                      "description": "Whether the model may search and read past chats: one setting of the account, the same with `projectId`. Absent when the account has no such search; show no switch then.",
+                      "type": "boolean"
+                    },
                     "isEnabled": {
                       "type": "boolean"
                     },
@@ -13739,7 +14311,7 @@
         ]
       },
       "patch": {
-        "description": "The stored facts stay either way. Turned on again, nothing written while it was off is read. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "`isEnabled`: remembering; the stored facts stay either way, and turned on again, nothing written while it was off is read. `isChatSearchEnabled`: the account's search of past chats, which touches nothing remembered. Send at least one. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.update",
         "parameters": [
           {
@@ -13759,13 +14331,14 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "isChatSearchEnabled": {
+                    "description": "The account's search of past chats. Without `projectId` only: 400 `unexpected_project` otherwise, and `chat_search_unavailable` when the account has no such search.",
+                    "type": "boolean"
+                  },
                   "isEnabled": {
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "isEnabled"
-                ],
                 "type": "object"
               }
             }
@@ -13778,6 +14351,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "isChatSearchEnabled": {
+                      "description": "Whether the model may search and read past chats: one setting of the account, the same with `projectId`. Absent when the account has no such search; show no switch then.",
+                      "type": "boolean"
+                    },
                     "isEnabled": {
                       "type": "boolean"
                     },
@@ -13862,6 +14439,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {
@@ -13971,7 +14581,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Turn remembering on or off",
+        "summary": "Turn remembering, or the search of past chats, on or off",
         "tags": [
           "memory"
         ]
@@ -15740,6 +16350,150 @@
                               "description": "ISO 8601, UTC.",
                               "type": "string"
                             },
+                            "discount": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "chargesLeft": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "status": {
+                                      "description": "`active`: the next charges are at `price`. `pending`: the payment provider has not confirmed the discount yet, so the next charge is either `price` or the full one. One of: pending, active. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "price",
+                                    "chargesLeft",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount taken instead of cancelling, while it has charges left. Null otherwise."
+                            },
+                            "discountOffer": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "chargeDates": {
+                                      "description": "When each discounted charge is due, the first one first.",
+                                      "items": {
+                                        "description": "ISO 8601, UTC.",
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "fullPrice": {
+                                      "description": "The plan price: what each discounted charge still puts on the balance, and what is charged after them.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "fullPriceDate": {
+                                      "description": "The first charge at the full price again. ISO 8601, UTC.",
+                                      "type": "string"
+                                    },
+                                    "price": {
+                                      "description": "One discounted charge.",
+                                      "properties": {
+                                        "amountMinor": {
+                                          "maximum": 9007199254740991,
+                                          "minimum": -9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        "currencyCode": {
+                                          "maxLength": 3,
+                                          "minLength": 3,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "amountMinor",
+                                        "currencyCode"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "totalCharges": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "price",
+                                    "fullPrice",
+                                    "totalCharges",
+                                    "chargeDates",
+                                    "fullPriceDate"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The discount that may be offered to a user who is cancelling, taken with `POST /me/subscription/discount`. Null when there is none to offer, or when that could not be learned in time. Computed by `GET /me/subscription` and that POST only; null in every other answer."
+                            },
                             "displayName": {
                               "anyOf": [
                                 {
@@ -15795,7 +16549,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "The next charge. For `past_due` it is the next retry and `amount` is null. Null when `state` is `cancelled` or `none`."
+                              "description": "The next charge. `amount` is the discounted price while `discount` has charges left. For `past_due` it is the next retry and `amount` is null; `amount` is also null while `discount.status` is `pending`, when it is not known which price will be charged. Null when `state` is `cancelled` or `none`."
                             },
                             "planCode": {
                               "description": "For example `basic_monthly`.",
@@ -15849,7 +16603,9 @@
                             "cancelledAt",
                             "price",
                             "nextPayment",
-                            "cardMask"
+                            "cardMask",
+                            "discount",
+                            "discountOffer"
                           ],
                           "type": "object"
                         },

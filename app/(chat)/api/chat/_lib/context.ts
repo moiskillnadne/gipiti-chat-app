@@ -76,6 +76,16 @@ export type ChatTurnContext = {
    */
   canAskQuestions?: boolean;
   /**
+   * The turn has the tools of the search across past chats: a text turn of a
+   * tool-calling model with the account's flag on.
+   */
+  chatSearch?: {
+    /** The user's own switch: off, the tools only refuse. */
+    isEnabledBySetting: boolean;
+    /** The project the chat is bound to; only its chats are read. */
+    projectId: string | null;
+  };
+  /**
    * The turn asks Claude for titles of its thoughts: the account's flag, read
    * only for a model that has them.
    */

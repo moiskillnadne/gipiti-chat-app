@@ -124,6 +124,9 @@ export function ResumeDialog({
               </div>
 
               <p className={styles.modalBody}>{bodyText}</p>
+              {data.discountText && (
+                <p className={styles.modalBody}>{data.discountText}</p>
+              )}
 
               {stage.error === "generic" && (
                 <p className={styles.errMsg}>{t("errorGeneric")}</p>

@@ -76,6 +76,9 @@ const validSamples = {
   questions_dismissed: { questionCount: 1 },
   answer_steps_opened: { isWorking: true },
   paywall_shown: { surface: "quota_dialog", threshold: 0.5 },
+  retention_offer_shown: {},
+  retention_offer_accepted: {},
+  subscription_cancelled: { hadOffer: true },
   paywall_cta_clicked: { surface: "spend_banner" },
   checkout_started: { kind: "topup", amountMinor: 10_000 },
   checkout_widget_opened: { kind: "subscription" },
@@ -128,6 +131,26 @@ describe("analytics event catalogue", () => {
 
     expect(shown.success).toBe(true);
     expect(clicked.success).toBe(true);
+  });
+
+  it.each([
+    "checkout_started",
+    "checkout_widget_opened",
+    "checkout_abandoned",
+    "payment_failed",
+    "payment_unconfirmed",
+    "payment_succeeded",
+  ] as const)("%s accepts a known source and none at all", (name) => {
+    const schema = analyticsEventSchemas[name];
+    const sample = validSamples[name];
+
+    expect(schema.safeParse(sample).success).toBe(true);
+    for (const source of ["paywall", "purchase_page", "account"]) {
+      expect(schema.safeParse({ ...sample, source }).success).toBe(true);
+    }
+    expect(schema.safeParse({ ...sample, source: "elsewhere" }).success).toBe(
+      false
+    );
   });
 
   it("has a valid sample for every event", () => {

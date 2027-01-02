@@ -2,7 +2,7 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
 import { motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
 import { useIsAnswerStepsEnabled } from "@/contexts/answer-steps-context";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
@@ -11,6 +11,7 @@ import { useMediaDownload } from "@/hooks/use-media-download";
 import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
+import { canShowAnswerChats } from "@/lib/messages/answer-chats";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
 import { isHiddenDocumentResult } from "@/lib/messages/hidden-document-result";
 import {
@@ -25,6 +26,7 @@ import {
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
+import { AnswerChatList } from "./answer-chat-list";
 import { AnswerSteps } from "./answer-steps/answer-steps";
 import { getHasAnswerArrived } from "./answer-steps/get-line-state";
 import { ThinkingLine } from "./answer-steps/thinking-line";
@@ -152,6 +154,7 @@ const PurePreviewMessage = ({
   isLastAssistantMessage,
   isNewestMessage,
   isTurnBroken,
+  isAnswerLost,
   streamStartedAtMs,
   onStop,
 }: {
@@ -169,6 +172,8 @@ const PurePreviewMessage = ({
   isNewestMessage: boolean;
   /** The last turn failed or its connection was lost; compact line only. */
   isTurnBroken: boolean;
+  /** The error row under this answer says it did not arrive. */
+  isAnswerLost: boolean;
   streamStartedAtMs: number | null;
   onStop: () => void;
 }) => {
@@ -244,6 +249,12 @@ const PurePreviewMessage = ({
 
   // A message that arrives takes the place of the placeholder line: no fade.
   const [isArriving] = useState(() => hasAnswerSteps && isLoading);
+
+  // The list of past chats slides in only under an answer seen being written.
+  const hasStreamedRef = useRef(false);
+  if (isLoading) {
+    hasStreamedRef.current = true;
+  }
 
   const generatedImageUrls =
     message.role === "assistant" ? getGeneratedImageUrls(message.parts) : [];
@@ -606,6 +617,19 @@ const PurePreviewMessage = ({
               >
                 {t(INTERRUPTED_LABEL_KEYS[getInterruptedReason(message)])}
               </p>
+            )}
+
+            {canShowAnswerChats({
+              isAssistant: message.role === "assistant",
+              isLoading,
+              isBusy,
+              isNewestMessage,
+              isAnswerLost,
+            }) && (
+              <AnswerChatList
+                isAnimated={hasStreamedRef.current}
+                parts={message.parts}
+              />
             )}
 
             {!isReadonly && (

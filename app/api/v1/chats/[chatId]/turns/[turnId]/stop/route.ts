@@ -16,8 +16,8 @@ import {
 export const dynamic = "force-dynamic";
 
 const paramsSchema = z.object({
-  chatId: z.string().uuid(),
-  turnId: z.string().uuid(),
+  chatId: z.guid(),
+  turnId: z.guid(),
 });
 
 export async function POST(

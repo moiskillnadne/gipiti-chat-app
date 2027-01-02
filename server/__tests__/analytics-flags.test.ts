@@ -6,8 +6,10 @@ const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
   isClaudeThoughtTitlesEnabled: vi.fn(),
   isChatQuestionsEnabled: vi.fn(),
+  isChatSearchEnabled: vi.fn(),
   isPaywallEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
+  isRetentionDiscountEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   gmail: vi.fn(),
   linear: vi.fn(),
@@ -18,8 +20,10 @@ vi.mock("@/server/flags", () => ({
   isApiKeysEnabled: flagMocks.isApiKeysEnabled,
   isClaudeThoughtTitlesEnabled: flagMocks.isClaudeThoughtTitlesEnabled,
   isChatQuestionsEnabled: flagMocks.isChatQuestionsEnabled,
+  isChatSearchEnabled: flagMocks.isChatSearchEnabled,
   isPaywallEnabled: flagMocks.isPaywallEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
+  isRetentionDiscountEnabled: flagMocks.isRetentionDiscountEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
   INTEGRATION_FLAGS: {
     gmail: Object.assign(flagMocks.gmail, { key: "isGmailIntegrationEnabled" }),
@@ -36,8 +40,10 @@ describe("readAnalyticsFlags", () => {
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
     flagMocks.isClaudeThoughtTitlesEnabled.mockResolvedValue(false);
     flagMocks.isChatQuestionsEnabled.mockResolvedValue(true);
+    flagMocks.isChatSearchEnabled.mockResolvedValue(false);
     flagMocks.isPaywallEnabled.mockResolvedValue(true);
     flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
+    flagMocks.isRetentionDiscountEnabled.mockResolvedValue(true);
     flagMocks.gmail.mockResolvedValue(false);
     flagMocks.linear.mockResolvedValue(true);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
@@ -51,10 +57,12 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
+      isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isPaywallEnabled: true,
       isReferralProgramEnabled: false,
+      isRetentionDiscountEnabled: true,
       isTopupAltPaymentsEnabled: false,
     });
   });
@@ -69,10 +77,12 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
+      isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isPaywallEnabled: true,
       isReferralProgramEnabled: false,
+      isRetentionDiscountEnabled: true,
     });
     expect(console.error).toHaveBeenCalledWith(
       "[analytics] Could not evaluate the isTopupAltPaymentsEnabled flag",

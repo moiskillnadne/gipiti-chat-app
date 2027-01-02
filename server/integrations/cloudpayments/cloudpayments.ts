@@ -7,6 +7,7 @@ import {
 } from "./cloudpayments-config";
 import type {
   CloudPaymentsApiResponse,
+  CloudPaymentsReceipt,
   CloudPaymentsSubscription,
   CreateSubscriptionParams,
 } from "./cloudpayments-types";
@@ -143,6 +144,8 @@ export async function updateSubscription(
     interval?: string;
     period?: number;
     maxPeriods?: number;
+    /** The receipt of each later charge. */
+    customerReceipt?: CloudPaymentsReceipt;
   }
 ): Promise<CloudPaymentsApiResponse<CloudPaymentsSubscription>> {
   return await cloudPaymentsWrite<CloudPaymentsSubscription>(
@@ -157,6 +160,7 @@ export async function updateSubscription(
       Interval: updates.interval,
       Period: updates.period,
       MaxPeriods: updates.maxPeriods,
+      CustomerReceipt: updates.customerReceipt,
     }
   );
 }

@@ -207,6 +207,20 @@ export const isChatQuestionsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isChatSearchEnabled = flag<boolean, UserEntities>({
+  key: "isChatSearchEnabled",
+  description:
+    "Controls whether the chat model can search and read the user's past chats",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isAnswerStepsEnabled = flag<boolean, UserEntities>({
   key: "isAnswerStepsEnabled",
   description:
@@ -239,6 +253,22 @@ export const isClaudeThoughtTitlesEnabled = flag<boolean, UserEntities>({
 export const isPaywallEnabled = flag<boolean, UserEntities>({
   key: "isPaywallEnabled",
   description: "Shows the payment window with prices in the chat",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
+// The offer of a discount in the window that cancels a subscription. It hides
+// the offer and refuses a new acceptance, and nothing else: a discount already
+// taken is shown and charged whatever the value.
+export const isRetentionDiscountEnabled = flag<boolean, UserEntities>({
+  key: "isRetentionDiscountEnabled",
+  description: "Offers a discount to a user who is cancelling a subscription",
   // Fail closed: allowlist the owner first, then roll out.
   defaultValue: false,
   options: [

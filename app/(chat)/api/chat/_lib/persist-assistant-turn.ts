@@ -9,11 +9,18 @@ import {
   readCurrentCutNotice,
   toBalanceNoticePart,
 } from "@/server/api/v1/_mappers/message-balance-notice";
+import { db } from "@/server/db/connection";
 import type { DBMessage } from "@/server/db/schema";
 import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
-import { saveMessages } from "@/server/modules/chat/queries/save-messages";
+import {
+  insertMessages,
+  saveMessages,
+  touchProjectChats,
+} from "@/server/modules/chat/queries/save-messages";
 import { saveReplacingAnswers } from "@/server/modules/chat/queries/save-replacing-answers";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
+import { keepOnlyLiveSources } from "@/server/modules/chat-search/lock-source-chats";
+import { collectSourceChatIds } from "@/server/modules/chat-search/stored-sources";
 import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import type { ChatTurnContext } from "./context";
 import { MEDIA_FILE_TYPES, type MediaGenerationPart } from "./media-part";
@@ -135,6 +142,33 @@ function withFinalMediaPart(
 }
 
 /**
+ * Saves the rows. An answer that stores text of other chats is checked against
+ * them in the same transaction: one of them may have been deleted meanwhile.
+ */
+async function saveRows(
+  ctx: ChatTurnContext,
+  rows: DBMessage[]
+): Promise<void> {
+  if (rows.every(({ parts }) => collectSourceChatIds(parts).length === 0)) {
+    await saveMessages({ messages: rows });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    const keptRows = await keepOnlyLiveSources(
+      {
+        userId: ctx.userId,
+        chatId: ctx.chatId,
+        rows,
+        chatLock: "key share",
+      },
+      tx
+    );
+    await insertMessages(keptRows, tx);
+  });
+  await touchProjectChats(rows);
+}
+
+/**
  * Saves the turn's rows, removing the answers they replace. If that fails, they
  * are saved beside the old ones: two answers are better than losing one the
  * user paid for.
@@ -151,6 +185,20 @@ async function saveAnswer(
         questionId: ctx.message.id,
         messages: rows,
         replacedIds,
+        ...(rows.some(
+          ({ parts }) => collectSourceChatIds(parts).length > 0
+        ) && {
+          prepareRows: (tx) =>
+            keepOnlyLiveSources(
+              {
+                userId: ctx.userId,
+                chatId: ctx.chatId,
+                rows,
+                chatLock: "update",
+              },
+              tx
+            ),
+        }),
       });
       return;
     } catch {
@@ -162,7 +210,7 @@ async function saveAnswer(
       });
     }
   }
-  await saveMessages({ messages: rows });
+  await saveRows(ctx, rows);
 }
 
 /**

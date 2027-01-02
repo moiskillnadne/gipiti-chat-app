@@ -8,8 +8,8 @@ import { getVotesByChatId } from "@/server/modules/chat/queries/get-votes-by-cha
 import { voteMessage } from "@/server/modules/chat/queries/vote-message";
 
 const voteRequestSchema = z.object({
-  chatId: z.string().uuid(),
-  messageId: z.string().uuid(),
+  chatId: z.guid(),
+  messageId: z.guid(),
   type: z.enum(["up", "down"]),
 });
 

@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+// The rows below are queued by call order; no account here has a discount.
+vi.mock("@/server/modules/subscription/discount/find-discount", () => ({
+  findDiscountOfUser: vi.fn(async () => null),
+}));
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: mocks.auth }));
 vi.mock("@/server/db/connection", () => {
   const limit = () => Promise.resolve(mocks.selectResults.shift() ?? []);

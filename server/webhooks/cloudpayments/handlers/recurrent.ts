@@ -17,10 +17,13 @@ import {
   parseProviderDate,
   reportsCharge,
 } from "@/server/modules/subscription/charge-dates";
+import { findDiscountOfSubscription } from "@/server/modules/subscription/discount/find-discount";
+import { countDiscountCharge } from "@/server/modules/subscription/discount/record-discount-charge";
 import { closeOtherSubscriptions } from "@/server/modules/subscription/queries/close-other-subscriptions";
 import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
+import { alertExtraDiscountCharge } from "./apply-subscription-charge";
 import { toNumber } from "./utils";
 
 /**
@@ -92,7 +95,7 @@ const applyRenewal = async (
   payload: CloudPaymentsRecurrentWebhook,
   now: Date,
   executor: DatabaseExecutor
-): Promise<void> => {
+): Promise<{ isBeyondDiscount: boolean } | undefined> => {
   const { Amount, Id, LastTransactionDate, SuccessfulTransactionsNumber } =
     payload;
   const chargedAt = parseProviderDate(LastTransactionDate, now);
@@ -202,6 +205,21 @@ const applyRenewal = async (
     );
   }
 
+  // The amount here may be the charge or the recurrent's current one, so it
+  // is taken as the charge only when it is the discounted price; `pay`
+  // corrects the rest.
+  const discount =
+    lastPaymentMinor !== null &&
+    lastPaymentMinor !== price &&
+    row.externalSubscriptionId === Id
+      ? await findDiscountOfSubscription(row.id, executor)
+      : null;
+  const isDiscounted = discount?.discountedPriceMinor === lastPaymentMinor;
+  const { isBeyond } =
+    discount && isDiscounted
+      ? await countDiscountCharge(row, executor)
+      : { isBeyond: false };
+
   await resetSubscriptionPool(
     {
       userId: row.userId,
@@ -209,13 +227,22 @@ const applyRenewal = async (
       currencyCode: row.currencyCode,
       type: "subscription_renewal",
       referenceId: Id,
-      metadata: { subscriptionCode: catalog.code, subscriptionId: catalog.id },
+      metadata: {
+        subscriptionCode: catalog.code,
+        subscriptionId: catalog.id,
+        ...(discount && isDiscounted
+          ? { chargedMinor: discount.discountedPriceMinor }
+          : {}),
+        ...(isBeyond ? { isBeyondDiscount: true } : {}),
+      },
     },
     executor
   );
   console.log(
     `[CloudPayments:Recurrent] Subscription pool reset to ${price} for user ${row.userId}`
   );
+
+  return { isBeyondDiscount: isBeyond };
 };
 
 /** A change of the recurrent's state that brings no money. */
@@ -287,7 +314,7 @@ export async function handleRecurrentWebhook(
   }
 
   try {
-    await db.transaction(async (tx) => {
+    const applied = await db.transaction(async (tx) => {
       await lockSubscriptionOfUser({ userId: AccountId }, tx);
 
       const row = await findSubscription(AccountId, Id, tx);
@@ -302,11 +329,15 @@ export async function handleRecurrentWebhook(
       const now = new Date();
 
       if (Status === "Active") {
-        await applyRenewal(row, payload, now, tx);
-      } else {
-        await applyStatusChange(row, Status, now, tx);
+        return await applyRenewal(row, payload, now, tx);
       }
+      await applyStatusChange(row, Status, now, tx);
     });
+
+    // After the commit: a failed notification comes again and counts then.
+    if (applied?.isBeyondDiscount) {
+      alertExtraDiscountCharge({ userId: AccountId, recurrentId: Id });
+    }
 
     return Response.json({ code: 0 });
   } catch (error) {

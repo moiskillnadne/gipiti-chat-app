@@ -25,6 +25,12 @@ export type FactChange = { text: string; projectId: MemoryProjectId };
 export type SaveResult = "unchanged" | "saved" | "moved" | "gone";
 
 /**
+ * Switches waiting for their answer. While one is, the memory is not read
+ * again: the read would put its old value back for a moment.
+ */
+let switchesInFlight = 0;
+
+/**
  * Every write of the open memory. A forget still waiting for its undo is sent
  * first, so that the server counts what the screen shows.
  */
@@ -208,29 +214,58 @@ export const useMemoryActions = (
   };
 
   /**
-   * Only `isEnabled` is written into the cache: the answer to the PATCH may be
-   * older than the facts already there.
+   * Only the switched field is written into the cache: the answer to the PATCH
+   * may be older than the facts already there.
    */
-  const setEnabled = async (isEnabled: boolean): Promise<void> => {
+  const switchSetting = async (
+    field: "isEnabled" | "isChatSearchEnabled",
+    isOn: boolean,
+    send: () => Promise<unknown>
+  ): Promise<void> => {
     const show = (value: boolean): void =>
-      writeCache((current) => ({ ...current, isEnabled: value }));
+      writeCache((current) => ({ ...current, [field]: value }));
     let hasWritten = true;
-    show(isEnabled);
+    show(isOn);
+    switchesInFlight += 1;
     try {
+      await send();
+    } catch (error) {
+      hasWritten = false;
+      show(!isOn);
+      showError(error);
+    }
+    switchesInFlight -= 1;
+    if (switchesInFlight === 0) {
+      await refresh(hasWritten);
+    } else if (hasWritten) {
+      onChanged();
+    }
+  };
+
+  const setEnabled = (isEnabled: boolean): Promise<void> =>
+    switchSetting("isEnabled", isEnabled, async () => {
       await api.memory.update({
         query: projectId ? { projectId } : {},
         body: { isEnabled },
       });
       track("memory_switched", { scope, isEnabled });
-    } catch (error) {
-      hasWritten = false;
-      show(!isEnabled);
-      showError(error);
-    }
-    await refresh(hasWritten);
-  };
+    });
 
-  return { forget, add, addAgain, save, clear, setEnabled };
+  /** One setting of the account: the request names no project. */
+  const setChatSearchEnabled = (isChatSearchEnabled: boolean): Promise<void> =>
+    switchSetting("isChatSearchEnabled", isChatSearchEnabled, () =>
+      api.memory.update({ query: {}, body: { isChatSearchEnabled } })
+    );
+
+  return {
+    forget,
+    add,
+    addAgain,
+    save,
+    clear,
+    setEnabled,
+    setChatSearchEnabled,
+  };
 };
 
 export type MemoryActions = ReturnType<typeof useMemoryActions>;

@@ -6,7 +6,7 @@ import { addPromptFavorite } from "@/server/modules/prompts/queries/add-prompt-f
 import { removePromptFavorite } from "@/server/modules/prompts/queries/remove-prompt-favorite";
 
 const bodySchema = z.object({
-  promptId: z.string().uuid(),
+  promptId: z.guid(),
 });
 
 export async function POST(request: Request) {

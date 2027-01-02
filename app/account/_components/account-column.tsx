@@ -58,6 +58,7 @@ export async function AccountColumn() {
     notices.isPastDue && subscription
       ? buildPastDue({ subscription, minorUnits, now, t })
       : null;
+  const tDiscount = await getTranslations("account.subscription.discount");
   const cancelled =
     notices.isCancelled && periodEnd
       ? buildCancelledNotice({
@@ -67,6 +68,8 @@ export async function AccountColumn() {
           currencyCode,
           minorUnits,
           tCancelled,
+          discount: subscription?.discount ?? null,
+          tDiscount,
         })
       : null;
   const bonusRows = buildBonusRows({ notices, currencyCode, minorUnits, t });

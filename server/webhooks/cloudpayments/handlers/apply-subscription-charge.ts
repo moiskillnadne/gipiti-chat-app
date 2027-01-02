@@ -12,10 +12,16 @@ import {
   calculatePeriodEnd,
 } from "@/server/modules/subscription/billing-periods";
 import { isChargeApplied } from "@/server/modules/subscription/charge-dates";
+import {
+  correctDiscountCharge,
+  countDiscountCharge,
+  type PoolReset,
+} from "@/server/modules/subscription/discount/record-discount-charge";
 import { closeOtherSubscriptions } from "@/server/modules/subscription/queries/close-other-subscriptions";
 import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
+import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
 
 import {
   recordSubscriptionIntent,
@@ -50,6 +56,32 @@ export type ChargeResult = {
    * its recurrent is still alive and must be stopped.
    */
   shouldStopRecurrent: boolean;
+  /** A discounted charge with none left: accepted, and a person must know. */
+  isBeyondDiscount?: boolean;
+};
+
+/** What `applyToSubscription` tells on top of the result. */
+type AppliedCharge = ChargeResult & { row?: UserSubscription };
+
+export const alertExtraDiscountCharge = ({
+  userId,
+  transactionId,
+  recurrentId,
+}: {
+  userId: string;
+  transactionId?: string | null;
+  recurrentId?: string;
+}): void => {
+  console.error(
+    `[CloudPayments] charge at the discounted price with no discounted charges left, user ${userId}, recurrent ${recurrentId}`
+  );
+  alertPaymentProblem({
+    problem: "extra_discounted_charge",
+    title: "Лишнее списание по цене со скидкой: проверьте сумму автосписания",
+    transactionId,
+    recurrentId,
+    userId,
+  });
 };
 
 const isClosed = (row: UserSubscription): boolean =>
@@ -104,17 +136,22 @@ const SAME_CHARGE_MS = 23 * 60 * 60 * 1000;
  * payment can tell the pool came from it (its ledger row names the recurrent,
  * not the transaction).
  */
-const findRecurrentResetId = async (
+const findRecurrentReset = async (
   charge: SubscriptionCharge,
   executor: DatabaseExecutor
-): Promise<string | undefined> => {
+): Promise<PoolReset | undefined> => {
   const { externalSubscriptionId, chargedAt } = charge;
   if (!(externalSubscriptionId && chargedAt)) {
     return;
   }
 
   const [reset] = await executor
-    .select({ id: transaction.id, createdAt: transaction.createdAt })
+    .select({
+      id: transaction.id,
+      createdAt: transaction.createdAt,
+      metadata: transaction.metadata,
+      subscriptionBalanceAfter: transaction.subscriptionBalanceAfter,
+    })
     .from(transaction)
     .where(
       and(
@@ -130,7 +167,7 @@ const findRecurrentResetId = async (
     reset !== undefined &&
     reset.createdAt.getTime() - chargedAt.getTime() < SAME_CHARGE_MS;
 
-  return isForThisCharge ? reset.id : undefined;
+  return isForThisCharge ? reset : undefined;
 };
 
 /** Extend the row of this recurrent and make it the only `active` one. */
@@ -210,18 +247,23 @@ const insertRow = async (
 
 const creditPool = async (
   charge: SubscriptionCharge,
+  { isBeyondDiscount }: { isBeyondDiscount: boolean },
   executor: DatabaseExecutor
 ): Promise<void> => {
   await resetSubscriptionPool(
     {
       userId: charge.userId,
-      amount: charge.amountMinor,
+      amount: charge.creditedMinor,
       currencyCode: charge.currencyCode,
       type: "subscription_purchase",
       referenceId: charge.transactionId ?? undefined,
       metadata: {
         subscriptionCode: charge.plan.code,
         subscriptionId: charge.plan.id,
+        ...(charge.creditedMinor === charge.amountMinor
+          ? {}
+          : { chargedMinor: charge.amountMinor }),
+        ...(isBeyondDiscount ? { isBeyondDiscount } : {}),
       },
     },
     executor
@@ -233,7 +275,7 @@ const applyToSubscription = async (
   charge: SubscriptionCharge,
   { isDeleted, now }: { isDeleted: boolean; now: Date },
   executor: DatabaseExecutor
-): Promise<ChargeResult> => {
+): Promise<AppliedCharge> => {
   const row = await findRow(charge.externalSubscriptionId, executor);
 
   if (row && isChargeApplied(row, charge.chargedAt, now)) {
@@ -255,6 +297,7 @@ const applyToSubscription = async (
     return {
       outcome: "already_applied",
       shouldStopRecurrent: isDeleted || isUnwanted(row),
+      row,
     };
   }
 
@@ -297,11 +340,22 @@ const applyToSubscription = async (
     await insertRow(charge, "active", now, executor);
   }
 
-  await creditPool(charge, executor);
+  const isDiscounted = charge.creditedMinor !== charge.amountMinor;
+  if (isDiscounted && !row) {
+    // The row moved to another recurrent since the price was matched.
+    throw new Error("Discounted charge of a recurrent with no subscription");
+  }
+  const { isBeyond } =
+    isDiscounted && row
+      ? await countDiscountCharge(row, executor)
+      : { isBeyond: false };
+
+  await creditPool(charge, { isBeyondDiscount: isBeyond }, executor);
 
   return {
     outcome: row && isClosed(row) ? "reopened" : "applied",
     shouldStopRecurrent: isUnwanted(row),
+    isBeyondDiscount: isBeyond,
   };
 };
 
@@ -340,7 +394,23 @@ export const applySubscriptionCharge = async (
       };
     }
 
-    const result = await applyToSubscription(charge, { isDeleted, now }, tx);
+    const { row: chargedRow, ...result } = await applyToSubscription(
+      charge,
+      { isDeleted, now },
+      tx
+    );
+
+    let reset: PoolReset | undefined;
+    if (result.outcome === "already_applied") {
+      reset = await findRecurrentReset(charge, tx);
+    }
+    if (reset && chargedRow && charge.chargedAt) {
+      const { isBeyond } = await correctDiscountCharge(
+        { ...charge, reset, row: chargedRow, chargedAt: charge.chargedAt },
+        tx
+      );
+      result.isBeyondDiscount = isBeyond;
+    }
 
     await recordSubscriptionIntent(
       {
@@ -350,10 +420,7 @@ export const applySubscriptionCharge = async (
           result.outcome === "superseded" ||
           result.outcome === "account_deleted"
         ),
-        poolResetId:
-          result.outcome === "already_applied"
-            ? await findRecurrentResetId(charge, tx)
-            : undefined,
+        poolResetId: reset?.id,
         now,
       },
       tx

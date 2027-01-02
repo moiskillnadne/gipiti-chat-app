@@ -1,4 +1,9 @@
 import { assignSites } from "./assign-sites";
+import {
+  type ChatSummary,
+  getChatSummary,
+  getChatWarningKey,
+} from "./chat-outcome";
 import { countFiles, countPages } from "./count-done-steps";
 import type { AnswerStepsMessage, AnswerStepsMessageKey } from "./message-keys";
 import type {
@@ -27,7 +32,7 @@ export type AnswerOutcome = {
 type Headline = Pick<AnswerOutcome, "message" | "tone">;
 
 const FAILED_KEYS: Record<
-  Exclude<AnswerStepKind, "thought" | "search">,
+  Exclude<AnswerStepKind, "thought" | "search" | "chatSearch" | "chatRead">,
   AnswerStepsMessageKey
 > = {
   page: "outcome.pageFailed",
@@ -42,6 +47,7 @@ const BALANCE_KEYS: ReadonlySet<AnswerStepsMessageKey> = new Set([
   "outcome.noBalanceForPage",
   "outcome.noBalanceForFile",
   "outcome.noBalanceForService",
+  "outcome.noBalanceForChat",
 ]);
 
 const normal = (
@@ -80,6 +86,22 @@ const getSearchWarning = (
   return searches.some((step) => step.status === "failed")
     ? warning("outcome.searchFailed")
     : null;
+};
+
+/** A web search together with a look into past chats. */
+const getCombinedHeadline = (
+  { isProject }: ChatSummary,
+  siteCount: number
+): Headline => {
+  if (siteCount === 0) {
+    return normal(
+      isProject ? "outcome.projectChatsAndWeb" : "outcome.chatsAndWeb"
+    );
+  }
+  return normal(
+    isProject ? "outcome.projectChatsAndSites" : "outcome.chatsAndSites",
+    { count: siteCount }
+  );
 };
 
 /** What was done, the first kind that applies. Null: nothing but thoughts. */
@@ -135,7 +157,11 @@ const getDoneHeadline = (done: readonly AnswerStep[]): Headline | null => {
 /** Nothing was done: say what did not work. */
 const getMissedHeadline = (steps: readonly AnswerStep[]): Headline | null => {
   const refused = steps.filter(
-    (step) => step.kind !== "search" && step.refusalReason === "balance"
+    (step) =>
+      step.kind !== "search" &&
+      step.kind !== "chatSearch" &&
+      step.kind !== "chatRead" &&
+      step.refusalReason === "balance"
   );
   if (refused.length > 0) {
     if (refused.every((step) => step.kind === "file")) {
@@ -149,7 +175,9 @@ const getMissedHeadline = (steps: readonly AnswerStep[]): Headline | null => {
     if (
       step.status === "failed" &&
       step.kind !== "thought" &&
-      step.kind !== "search"
+      step.kind !== "search" &&
+      step.kind !== "chatSearch" &&
+      step.kind !== "chatRead"
     ) {
       return warning(FAILED_KEYS[step.kind]);
     }
@@ -171,15 +199,53 @@ export const getAnswerOutcome = (
   const searches = ofKind(steps, "search");
   const hasSearched = searches.some((step) => step.status === "done");
 
+  const chats = getChatSummary(steps);
+
+  const searchedChats = (): Headline =>
+    normal(
+      chats.isProject ? "outcome.projectChatsSearched" : "outcome.chatsSearched"
+    );
+
+  const getChatsHeadline = (): Headline | null => {
+    if (chats.isReadUnpaid) {
+      return warning("outcome.noBalanceForChat");
+    }
+    return chats.hasChats ? searchedChats() : null;
+  };
+
+  /** A search that found nothing, unless a failure keeps that unknown. */
+  const getEmptySearchHeadline = (): Headline | null => {
+    if (chats.hasFoundNothing) {
+      return normal(
+        chats.isProject
+          ? "outcome.projectChatsNotFound"
+          : "outcome.chatsNotFound"
+      );
+    }
+    return chats.hasRun ? searchedChats() : null;
+  };
+
+  const getChatWarning = (): Headline | null => {
+    const key = getChatWarningKey(steps);
+    return key ? warning(key) : null;
+  };
+
   const getHeadline = (): Headline => {
     if (hasSearched) {
+      // A refused read is then said by the second line.
+      if ((chats.hasRun && !chats.isReadUnpaid) || chats.hasFoundNothing) {
+        return getCombinedHeadline(chats, sites.length);
+      }
       return sites.length > 0
         ? normal("outcome.searchedSites", { count: sites.length })
         : normal("outcome.searched");
     }
     const headline =
+      getChatsHeadline() ??
       getSearchWarning(searches, countPages(done) > 0) ??
+      getChatWarning() ??
       getDoneHeadline(done) ??
+      getEmptySearchHeadline() ??
       getMissedHeadline(steps);
     if (headline) {
       return headline;
@@ -197,14 +263,22 @@ export const getAnswerOutcome = (
   const hasBalanceRefusal = steps.some(
     (step) => step.refusalReason === "balance"
   );
+
+  /** What the headline about the internet leaves unsaid. */
+  const getSecondLine = (): AnswerStepsMessage | null => {
+    const chatKey = hasSearched ? getChatWarningKey(steps) : null;
+    if (chatKey) {
+      return { key: chatKey };
+    }
+    return hasBalanceRefusal && !BALANCE_KEYS.has(headline.message.key)
+      ? { key: "outcome.noBalanceForSome" }
+      : null;
+  };
   const [first] = steps;
 
   return {
     ...headline,
-    warning:
-      hasBalanceRefusal && !BALANCE_KEYS.has(headline.message.key)
-        ? { key: "outcome.noBalanceForSome" }
-        : null,
+    warning: getSecondLine(),
     hasDetails: !(
       steps.length === 1 &&
       first.kind === "calculation" &&

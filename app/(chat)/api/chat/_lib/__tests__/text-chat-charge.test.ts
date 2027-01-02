@@ -29,6 +29,7 @@ const { generatePptxMock, streamTextSpy } = vi.hoisted(() => ({
 }));
 
 // The real `streamText`, with its options recorded.
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
   canGetEmailBonus: vi.fn(async () => false),
 }));
@@ -395,6 +396,23 @@ describe("a two-step text turn is charged", () => {
     const { telemetry } = streamTextSpy.mock.calls[0][0];
     expect(telemetry.recordInputs).toBe(isRecorded);
     expect(telemetry.recordOutputs).toBe(isRecorded);
+  });
+
+  it("with telemetry records off for a turn with the search of past chats", async () => {
+    // Arrange
+    streamTextSpy.mockClear();
+    modelHolder.current = buildTwoStepModel({});
+    const ctx = buildContext();
+    ctx.chatSearch = { isEnabledBySetting: false, projectId: null };
+
+    // Act
+    await runTextChat(ctx, buildWriter().writer);
+    await ctx.turnSettlement.promise;
+
+    // Assert
+    const { telemetry } = streamTextSpy.mock.calls[0][0];
+    expect(telemetry.recordInputs).toBe(false);
+    expect(telemetry.recordOutputs).toBe(false);
   });
 
   it("the same amount, without token sums, when the cache summary throws", async () => {

@@ -568,6 +568,16 @@
               "path": "/me/subscription"
             }
           }
+        },
+        "acceptDiscount": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/subscription/discount"
+            }
+          }
         }
       },
       "apiKeys": {
