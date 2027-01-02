@@ -13,6 +13,7 @@ import { generateHashedPassword } from "@/server/db/utils";
 import { seedSubscriptionPlan } from "@/tests/integration/helpers";
 
 import { seedContent } from "./account-content";
+import { seedLetters } from "./account-letters";
 
 export const PASSWORD = "Str0ng!Passw0rd";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -200,6 +201,7 @@ export const seedAccountWithEverything = async (
   const fileUrls = await seedContent(userId);
   await seedAccess(userId, email);
   await seedActivity(userId);
+  await seedLetters(userId, email);
   const friend = await seedUser({});
   const inviter = await seedUser({});
   await db.insert(tables.referral).values([
@@ -249,6 +251,9 @@ export const countRows = async (
     "AnalyticsEvent",
     "VoiceSession",
     "CancellationFeedback",
+    "EmailState",
+    "EmailConsent",
+    "EmailSend",
     "Balance",
     "Transaction",
     "PaymentIntent",

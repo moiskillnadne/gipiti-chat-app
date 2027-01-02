@@ -568,6 +568,13 @@
       "when": 1798455197000,
       "tag": "0080_subscription_discount",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798455257000,
+      "tag": "0081_lifecycle_emails",
+      "breakpoints": true
     }
   ]
 }
