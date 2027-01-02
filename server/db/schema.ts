@@ -1788,12 +1788,16 @@ export const emailConsent = pgTable(
     source: varchar("source", { length: 24 })
       .$type<EmailConsentSource>()
       .notNull(),
-    // The consent wording the user was shown. Null for a withdrawal.
+    // The consent wording the user was shown. Null only for a withdrawal.
     textVersion: varchar("text_version", { length: 32 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => ({
     userIdx: index("email_consent_user_idx").on(table.userId, table.id),
+    textVersionCheck: check(
+      "email_consent_text_version_check",
+      sql`NOT ${table.isGranted} OR ${table.textVersion} IS NOT NULL`
+    ),
   })
 );
 
@@ -1830,6 +1834,9 @@ export const emailSend = pgTable(
     resendId: varchar("resend_id", { length: 64 }),
     // Why the last attempt failed.
     errorCode: varchar("error_code", { length: 64 }),
+    // The row is written just before the first call to Resend, so this is the
+    // moment of the first attempt: the daily limit and the 24 h life of Resend's
+    // idempotency key are counted from it.
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
     sentAt: timestamp("sent_at"),

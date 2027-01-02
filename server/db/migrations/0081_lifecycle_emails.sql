@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS "EmailConsent" (
 	"email" varchar(255) NOT NULL,
 	"source" varchar(24) NOT NULL,
 	"text_version" varchar(32),
-	"created_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "email_consent_text_version_check" CHECK (NOT "is_granted" OR "text_version" IS NOT NULL)
 );
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "email_consent_user_idx" ON "EmailConsent" USING btree ("user_id","id");
