@@ -11599,6 +11599,10 @@
                       "description": "The invited friend's bonus for the first payment is ahead.",
                       "type": "boolean"
                     },
+                    "hasSubscriptionAlternativePaymentMethods": {
+                      "description": "A subscription may also be bought with SBP or T-Pay, not only with a card.",
+                      "type": "boolean"
+                    },
                     "isEligible": {
                       "description": "The account may be shown the payment window: the feature is on for it, it has never paid by card (refunds taken off), it holds no subscription and its balance is in RUB.",
                       "type": "boolean"
@@ -11673,6 +11677,7 @@
                     "isEmailBonusOffered",
                     "hasFirstPaymentBonus",
                     "hasAlternativePaymentMethods",
+                    "hasSubscriptionAlternativePaymentMethods",
                     "topup"
                   ],
                   "type": "object"

@@ -1,5 +1,8 @@
 import type { CloudPaymentsWidgetDto } from "@/client/shared/api/types";
-import { createWidgetOptions } from "@/lib/payments/cloudpayments-widget";
+import {
+  type AlternativePaymentMethod,
+  createWidgetOptions,
+} from "@/lib/payments/cloudpayments-widget";
 import type {
   CloudPaymentsPaymentOptions,
   CloudPaymentsWidget,
@@ -13,34 +16,63 @@ type OpenPaymentWidgetInput = {
   callbacks: WidgetCallbacks;
   /** Where a redirect-based method (T-Pay, SberPay) sends the user back to. */
   returnUrl?: string;
-  /** Offer SBP, T-Pay and SberPay. One-time payments only; see `shouldOfferAlternativeMethods`. */
+  /** Offer SBP, T-Pay and SberPay for a top-up; see `selectAlternativeMethods`. */
   hasAlternativeMethods?: boolean;
+  /** Offer SBP and T-Pay for a subscription; see `selectAlternativeMethods`. */
+  hasSubscriptionAlternativeMethods?: boolean;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const TOPUP_METHODS: readonly AlternativePaymentMethod[] = [
+  "sbp",
+  "tPay",
+  "sberPay",
+];
+
+/** Never SberPay: only SBP was confirmed for auto-renewal, T-Pay is on trial. */
+const SUBSCRIPTION_METHODS: readonly AlternativePaymentMethod[] = [
+  "sbp",
+  "tPay",
+];
+
+type AlternativeMethodSwitches = {
+  isTopupEnabled: boolean;
+  isSubscriptionEnabled: boolean;
+};
+
 /**
- * Whether SBP, T-Pay and SberPay may be shown for this payment. An allow-list
- * that fails closed: only a top-up payload (`data.kind === "topup"`, as
- * `buildWidgetPayload` in `server/modules/payments/build-widget-payload.ts`
- * builds it) gets these methods. A payload that creates a subscription, or
- * one this client does not recognise, never does, because auto-renewal needs
- * a token and it is not confirmed that these methods give one.
+ * What the widget offers beside cards for this payment. An allow-list that
+ * fails closed, reading the payload as `buildWidgetPayload`
+ * (`server/modules/payments/build-widget-payload.ts`) builds it:
+ * - a top-up (`data.kind === "topup"`, no recurrent block) gets SBP, T-Pay and
+ *   SberPay when the top-up switch is on;
+ * - a subscription (no `data.kind`, a recurrent block) gets SBP and T-Pay when
+ *   the subscription switch is on, never SberPay;
+ * - anything this client does not recognise gets cards only.
  */
-export const shouldOfferAlternativeMethods = (
+export const selectAlternativeMethods = (
   cloudpayments: CloudPaymentsWidgetDto,
-  hasAlternativeMethods: boolean
-): boolean => {
-  if (hasAlternativeMethods !== true) {
-    return false;
-  }
+  { isTopupEnabled, isSubscriptionEnabled }: AlternativeMethodSwitches
+): readonly AlternativePaymentMethod[] => {
   const { data } = cloudpayments;
-  if (!isRecord(data) || data.kind !== "topup") {
-    return false;
+  if (!isRecord(data)) {
+    return [];
   }
   const widgetData = data.CloudPayments;
-  return !(isRecord(widgetData) && "recurrent" in widgetData);
+  const hasRecurrentKey = isRecord(widgetData) && "recurrent" in widgetData;
+
+  if (data.kind === "topup") {
+    return isTopupEnabled === true && !hasRecurrentKey ? TOPUP_METHODS : [];
+  }
+
+  const isSubscription =
+    !("kind" in data) && isRecord(widgetData) && isRecord(widgetData.recurrent);
+
+  return isSubscriptionEnabled === true && isSubscription
+    ? SUBSCRIPTION_METHODS
+    : [];
 };
 
 const isWidgetScheme = (scheme: string): scheme is "auth" | "charge" =>
@@ -60,6 +92,7 @@ export const openPaymentWidget = ({
   callbacks,
   returnUrl,
   hasAlternativeMethods = false,
+  hasSubscriptionAlternativeMethods = false,
 }: OpenPaymentWidgetInput): void => {
   const { scheme, ...serverOptions } = cloudpayments;
   if (!isWidgetScheme(scheme)) {
@@ -76,7 +109,10 @@ export const openPaymentWidget = ({
   const widget = new window.cp.CloudPayments(
     createWidgetOptions(
       cloudpayments.email,
-      shouldOfferAlternativeMethods(cloudpayments, hasAlternativeMethods)
+      selectAlternativeMethods(cloudpayments, {
+        isTopupEnabled: hasAlternativeMethods,
+        isSubscriptionEnabled: hasSubscriptionAlternativeMethods,
+      })
     )
   );
   widget.pay(scheme, options, callbacks);

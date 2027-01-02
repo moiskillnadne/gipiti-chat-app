@@ -74,6 +74,19 @@ export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isSubscriptionAltPaymentsEnabled = flag<boolean, UserEntities>({
+  key: "isSubscriptionAltPaymentsEnabled",
+  description:
+    "Controls whether the widget offers SBP and T-Pay when a subscription is bought",
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isAccountDeletionEnabled = flag<boolean, UserEntities>({
   key: "isAccountDeletionEnabled",
   description: "Controls whether a user can delete their account",

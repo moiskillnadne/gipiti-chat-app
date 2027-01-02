@@ -9,6 +9,7 @@ import {
   isPaywallEnabled,
   isReferralProgramEnabled,
   isRetentionDiscountEnabled,
+  isSubscriptionAltPaymentsEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
 
@@ -26,6 +27,7 @@ const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isPaywallEnabled,
   isReferralProgramEnabled,
   isRetentionDiscountEnabled,
+  isSubscriptionAltPaymentsEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(
     Object.values(INTEGRATION_FLAGS).map((integrationFlag) => [

@@ -1,4 +1,8 @@
-import { isPaywallEnabled, isTopupAltPaymentsEnabled } from "@/server/flags";
+import {
+  isPaywallEnabled,
+  isSubscriptionAltPaymentsEnabled,
+  isTopupAltPaymentsEnabled,
+} from "@/server/flags";
 import { withTimeout } from "@/server/with-timeout";
 
 /** Every chat asks, so a slow flag service must not hold the answer. */
@@ -37,3 +41,13 @@ export const readPaywallFlag = (userId: string): Promise<boolean> =>
 /** Whether that window may offer SBP, T-Pay and SberPay. */
 export const readTopupAltPaymentsFlag = (userId: string): Promise<boolean> =>
   readUserFlag(isTopupAltPaymentsEnabled, "isTopupAltPaymentsEnabled", userId);
+
+/** Whether that window may offer SBP and T-Pay for a subscription. */
+export const readSubscriptionAltPaymentsFlag = (
+  userId: string
+): Promise<boolean> =>
+  readUserFlag(
+    isSubscriptionAltPaymentsEnabled,
+    "isSubscriptionAltPaymentsEnabled",
+    userId
+  );

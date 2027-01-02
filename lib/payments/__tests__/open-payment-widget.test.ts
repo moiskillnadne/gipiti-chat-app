@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudPaymentsWidgetDto } from "@/client/shared/api/types";
 import {
   openPaymentWidget,
-  shouldOfferAlternativeMethods,
+  selectAlternativeMethods,
 } from "@/lib/payments/open-payment-widget";
 
 const CLOUDPAYMENTS: CloudPaymentsWidgetDto = {
@@ -164,7 +164,7 @@ describe("openPaymentWidget", () => {
     );
   });
 
-  it("never turns them on for a payload with a recurrent block", () => {
+  it("keeps a subscription on cards when only the top-up flag is on", () => {
     // Act
     openPaymentWidget({
       cloudpayments: CLOUDPAYMENTS,
@@ -181,27 +181,80 @@ describe("openPaymentWidget", () => {
       })
     );
   });
+
+  it("offers a subscription SBP and T-Pay, never SberPay, with its flag", () => {
+    // Act
+    openPaymentWidget({
+      cloudpayments: CLOUDPAYMENTS,
+      callbacks,
+      hasSubscriptionAlternativeMethods: true,
+    });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sbpSupport: true,
+        sberPaySupport: false,
+        tinkoffPaySupport: true,
+      })
+    );
+  });
+
+  it("keeps a top-up on cards when only the subscription flag is on", () => {
+    // Act
+    openPaymentWidget({
+      cloudpayments: TOPUP,
+      callbacks,
+      hasSubscriptionAlternativeMethods: true,
+    });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sbpSupport: false,
+        sberPaySupport: false,
+        tinkoffPaySupport: false,
+      })
+    );
+  });
 });
 
-describe("shouldOfferAlternativeMethods", () => {
-  it("is false unless asked, whatever the payload", () => {
-    expect(shouldOfferAlternativeMethods(TOPUP, false)).toBe(false);
+describe("selectAlternativeMethods", () => {
+  const ALL_ON = { isTopupEnabled: true, isSubscriptionEnabled: true };
+  const ALL_OFF = { isTopupEnabled: false, isSubscriptionEnabled: false };
+
+  it.each([
+    ["a top-up", TOPUP],
+    ["a subscription", CLOUDPAYMENTS],
+  ])("offers nothing for %s with the flags off", (_name, cloudpayments) => {
+    expect(selectAlternativeMethods(cloudpayments, ALL_OFF)).toEqual([]);
   });
 
-  it("is true for a one-time payload when asked", () => {
-    expect(shouldOfferAlternativeMethods(TOPUP, true)).toBe(true);
+  it("offers a top-up all three", () => {
+    expect(selectAlternativeMethods(TOPUP, ALL_ON)).toEqual([
+      "sbp",
+      "tPay",
+      "sberPay",
+    ]);
   });
 
-  it("is false when data.CloudPayments has a recurrent block", () => {
-    expect(shouldOfferAlternativeMethods(CLOUDPAYMENTS, true)).toBe(false);
+  it("offers a subscription SBP and T-Pay", () => {
+    expect(selectAlternativeMethods(CLOUDPAYMENTS, ALL_ON)).toEqual([
+      "sbp",
+      "tPay",
+    ]);
   });
 
   it.each([
     ["null data", null],
     ["string data", "text"],
     ["array data", []],
-    ["data without kind", { sessionId: "x", CloudPayments: {} }],
-    ["subscription kind", { kind: "subscription", CloudPayments: {} }],
+    ["data without kind or recurrent", { sessionId: "x", CloudPayments: {} }],
+    ["a recurrent that is no object", { CloudPayments: { recurrent: "x" } }],
+    [
+      "an unknown kind",
+      { kind: "subscription", CloudPayments: { recurrent: {} } },
+    ],
     [
       "top-up kind with a recurrent block",
       { kind: "topup", CloudPayments: { recurrent: { interval: "Month" } } },
@@ -210,12 +263,12 @@ describe("shouldOfferAlternativeMethods", () => {
     // The wire type says `data` is an object; a newer server may break that.
     const unexpected = { ...TOPUP, data } as unknown as CloudPaymentsWidgetDto;
 
-    expect(shouldOfferAlternativeMethods(unexpected, true)).toBe(false);
+    expect(selectAlternativeMethods(unexpected, ALL_ON)).toEqual([]);
   });
 
   it("accepts a top-up whose CloudPayments is not an object", () => {
     const topup = { ...TOPUP, data: { kind: "topup", CloudPayments: "x" } };
 
-    expect(shouldOfferAlternativeMethods(topup, true)).toBe(true);
+    expect(selectAlternativeMethods(topup, ALL_ON)).toHaveLength(3);
   });
 });

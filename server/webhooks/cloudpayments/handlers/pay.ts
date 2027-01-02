@@ -25,7 +25,10 @@ import { findDiscountedCharge } from "@/server/modules/subscription/discount/fin
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
-import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
+import {
+  toLogSafePayload,
+  toLogSafePresence,
+} from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
 import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
 import {
@@ -69,7 +72,11 @@ export async function handlePayWebhook(
   // email, card digits and IP address.
   console.log(
     "[CloudPayments:Pay] Payload: ",
-    JSON.stringify(toLogSafePayload(payload), null, 2)
+    JSON.stringify(
+      { ...toLogSafePayload(payload), ...toLogSafePresence(payload) },
+      null,
+      2
+    )
   );
 
   if (!AccountId) {

@@ -21,6 +21,10 @@ export const paywallSchema = z.object({
   hasAlternativePaymentMethods: z.boolean().meta({
     description: "A top-up may also be paid by methods other than a card.",
   }),
+  hasSubscriptionAlternativePaymentMethods: z.boolean().meta({
+    description:
+      "A subscription may also be bought with SBP or T-Pay, not only with a card.",
+  }),
   topup: topupBoundsSchema.nullable().meta({
     description: "As `topup` of `GET /me`.",
   }),
