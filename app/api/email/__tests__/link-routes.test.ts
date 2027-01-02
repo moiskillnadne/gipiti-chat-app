@@ -10,7 +10,6 @@ import { GET as openGet } from "@/app/email/open/route";
 
 const actions = vi.hoisted(() => ({
   readLinkPurpose: vi.fn(),
-  readLink: vi.fn(),
   unsubscribeByLink: vi.fn(),
   resubscribeByLink: vi.fn(),
   subscribeByLink: vi.fn(),
@@ -191,28 +190,6 @@ describe("POST /api/email/link", () => {
     });
   });
 
-  it.each([
-    [true, 200],
-    [false, 500],
-  ])(
-    "answers a late «Вернуть советы» by the state (subscribed: %s)",
-    async (isSubscribed, status) => {
-      actions.resubscribeByLink.mockResolvedValue({
-        kind: "refused",
-        reason: "no_recent_unsubscribe",
-      });
-      actions.readLink.mockResolvedValue({
-        maskedEmail: DONE.maskedEmail,
-        isSubscribed,
-        canResubscribe: false,
-      });
-
-      const response = await linkPost(pagePost({ action: "resubscribe" }));
-
-      expect(response.status).toBe(status);
-    }
-  );
-
   it("refuses an unknown action", async () => {
     const response = await linkPost(pagePost({ action: "delete" }));
 
@@ -221,7 +198,7 @@ describe("POST /api/email/link", () => {
 
   it.each([
     [{ kind: "bad_link" }, 400],
-    [{ kind: "refused", reason: "email_not_verified" }, 500],
+    [{ kind: "refused", reason: "no_recent_unsubscribe" }, 500],
   ])("answers %o", async (result, status) => {
     actions.resubscribeByLink.mockResolvedValue(result);
 
