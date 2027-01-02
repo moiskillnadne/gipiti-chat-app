@@ -82,8 +82,9 @@ sinks. Call sites never name a tool.
 | `memory_cleared` | `scope` | the same hook, after the memory was cleared |
 | `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
 | `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | `useStepsWindow` (`components/answer-steps/use-steps-window.ts`), once per opening of the window «Ход ответа» (`chat.answerSteps`) |
-| `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email) | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
-| `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email`, sent by the quota dialog) | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx` |
+| `paywall_shown` | `surface` (`quota_dialog` / `spend_banner` / `window`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email). With `window`: `trigger` (`threshold_50` / `threshold_75` / `balance_empty` / `visit` / `banner`), `showNumber` (which opening in this browser, from 1), `spentPercent` | `onQuotaExceeded` in `components/chat.tsx` (not when the window takes the refusal); `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold); `components/paywall/paywall-provider.tsx`, once per opening of the window |
+| `paywall_dismissed` | `trigger`, `showNumber` | the window closed on its offer, top-up or "no price" screen, so without a payment under way. Not sent in the preview |
+| `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email` from the quota dialog and the window, `subscribe` from the window), `trigger?` and `showNumber?` with `window` | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx`; the buttons of the window (`components/paywall/`). In the window `top_up` is the press that opens the top-up level |
 | `checkout_started` | `kind` (`subscription` / `topup`), `source?` (`paywall` / `purchase_page` / `account`: the screen that takes the payment; on all six checkout and payment events, absent only from tabs opened before it was added), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `submit` in `use-topup-flow.ts` |
 | `checkout_widget_opened` | `kind`, `source?` | right after `openPaymentWidget` in both |
 | `checkout_abandoned` | `kind`, `source?` | the user closed the widget: `onFail` with CloudPayments' reason `User has cancelled` (the reason is never sent), or `onComplete` with no success when neither `onSuccess` nor `onFail` ran. For SBP / T-Pay / SberPay the widget can close before the payment completes, so it may precede a `payment_succeeded` of the same attempt: read abandonment per attempt with that in mind |
@@ -103,6 +104,71 @@ have that problem).
 `trackOnce(key, fire, { scope })` (`client/shared/analytics/track-once.ts`) guards an event
 that an effect or a recovery path can repeat with a `sessionStorage` marker (`scope: "tab"`, the default) or a `localStorage` one (`scope: "browser"`); a
 storage error means "fire anyway".
+
+### Paywall funnel
+
+Sign-up, half of the balance spent, window seen, button pressed, checkout
+started, payment. The preview (`?paywall=`) sends no `paywall_*` events, but its
+`checkout_*` and `payment_*` are real. The payment is counted from
+`Transaction`, never from events. The cohort is the accounts created since the
+flag was turned on for everyone (`:since`).
+
+```sql
+with cohort as (
+  select id from "User"
+  where created_at >= :since and is_tester = false
+), events as (
+  select user_id, name, props
+  from "AnalyticsEvent"
+  where user_id in (select id from cohort)
+)
+select
+  (select count(*) from cohort) as signed_up,
+  count(distinct user_id) filter (
+    where name = 'paywall_shown' and (
+      (props->>'threshold')::int >= 50 or (props->>'spentPercent')::int >= 50
+    )
+  ) as half_spent,
+  count(distinct user_id) filter (
+    where name = 'paywall_shown' and props->>'surface' = 'window'
+  ) as saw_window,
+  count(distinct user_id) filter (
+    where name = 'paywall_cta_clicked' and props->>'surface' = 'window'
+  ) as pressed,
+  count(distinct user_id) filter (
+    where name = 'checkout_started' and props->>'source' = 'paywall'
+  ) as started_checkout
+from events;
+```
+
+By the number of the showing (1, 2, 3 and later):
+
+```sql
+select
+  least((props->>'showNumber')::int, 3) as show_number,
+  name,
+  count(distinct user_id) as accounts
+from "AnalyticsEvent"
+where created_at >= :since
+  and name in ('paywall_shown', 'paywall_cta_clicked', 'paywall_dismissed')
+  and props ? 'showNumber'
+group by 1, 2
+order by 1, 2;
+```
+
+Who paid, of those who pressed in the window:
+
+```sql
+select count(distinct charge.user_id) as paid
+from "Transaction" charge
+where charge.user_id in (
+  select user_id from "AnalyticsEvent"
+  where name = 'paywall_cta_clicked' and props->>'surface' = 'window'
+    and created_at >= :since
+)
+  and charge.type in ('subscription_purchase', 'topup_purchase')
+  and charge.created_at >= :since;
+```
 
 ### The mobile app's events
 
@@ -126,7 +192,7 @@ One "JavaScript event" goal per event name except `page_viewed` and `page_engage
 `sign_in_provider_clicked`, `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
-`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `answer_steps_opened`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `answer_steps_opened`, `paywall_shown`, `paywall_dismissed`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
 `payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 

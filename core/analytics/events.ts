@@ -26,7 +26,17 @@ const checkoutProps = {
   kind: checkoutKind,
   source: checkoutSource.optional(),
 };
-const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
+const paywallSurface = z.enum(["quota_dialog", "spend_banner", "window"]);
+/** What opened the payment window of the chat. */
+const paywallTrigger = z.enum([
+  "threshold_50",
+  "threshold_75",
+  "balance_empty",
+  "visit",
+  "banner",
+]);
+/** Which opening of the window this is in this browser, from 1. */
+const showNumber = z.number().int().positive();
 const memoryScope = z.enum(["account", "project"]);
 const signInProvider = z.enum(["yandex", "vk"]);
 const signInMethod = z.enum(["email", ...signInProvider.options]);
@@ -178,10 +188,19 @@ export const analyticsEventSchemas = {
     surface: paywallSurface,
     threshold: z.number().optional(),
     offer: z.enum(["email_bonus"]).optional(),
+    trigger: paywallTrigger.optional(),
+    showNumber: showNumber.optional(),
+    spentPercent: z.number().int().optional(),
+  }),
+  paywall_dismissed: z.strictObject({
+    trigger: paywallTrigger,
+    showNumber,
   }),
   paywall_cta_clicked: z.strictObject({
     surface: paywallSurface,
-    cta: z.enum(["top_up", "confirm_email"]).optional(),
+    cta: z.enum(["top_up", "confirm_email", "subscribe"]).optional(),
+    trigger: paywallTrigger.optional(),
+    showNumber: showNumber.optional(),
   }),
   checkout_started: z.strictObject({
     ...checkoutProps,
