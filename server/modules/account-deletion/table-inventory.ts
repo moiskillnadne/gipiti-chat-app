@@ -28,6 +28,7 @@ export const TABLE_FATES: Record<string, TableFate> = {
   PaymentIntent: stripped("payment records; address and browser dropped"),
   UserSubscription: stripped("payment records; closed, card token dropped"),
   Referral: stripped("payment records; no text, unpaid bonuses settled"),
+  SubscriptionDiscount: kept("payment records; ids, a price and counters"),
   CancellationFeedback: deleted("the user's words"),
   Chat: deleted("the user's words"),
   Message_v2: deleted("the user's words"),

@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  check,
   date,
   decimal,
   foreignKey,
@@ -689,6 +690,76 @@ export const userSubscription = pgTable(
 );
 
 export type UserSubscription = InferSelectModel<typeof userSubscription>;
+
+export type SubscriptionDiscountStatus =
+  | "pending"
+  | "active"
+  | "restoring"
+  | "finished";
+
+// The one-time offer to a cancelling subscriber: the next charges of the
+// subscription at a lower price.
+export const subscriptionDiscount = pgTable(
+  "SubscriptionDiscount",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    // Unique: an account gets the discount once.
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // The discount lives as long as this subscription does.
+    userSubscriptionId: uuid("user_subscription_id").notNull(),
+    // One charge with the discount, in minor units of the subscription's
+    // currency.
+    discountedPriceMinor: bigint("discounted_price_minor", {
+      mode: "number",
+    }).notNull(),
+    totalCharges: integer("total_charges").notNull(),
+    // Charges already made at the discounted price.
+    usedCharges: integer("used_charges").notNull().default(0),
+    // `pending`: accepted, the provider has not confirmed the new amount.
+    // `active`: the provider charges the discounted price.
+    // `restoring`: no charges left, the amount is going back to the catalog
+    // price. `finished`: nothing left to do with the provider.
+    status: varchar("status", { length: 16 })
+      .$type<SubscriptionDiscountStatus>()
+      .notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    userSubscriptionFk: foreignKey({
+      // Named by hand: the generated name is longer than Postgres keeps.
+      name: "subscription_discount_user_subscription_id_fk",
+      columns: [table.userSubscriptionId],
+      foreignColumns: [userSubscription.id],
+    }).onDelete("cascade"),
+    userIdx: uniqueIndex("subscription_discount_user_idx").on(table.userId),
+    userSubscriptionIdx: index(
+      "subscription_discount_user_subscription_idx"
+    ).on(table.userSubscriptionId),
+    // Read by the hourly job.
+    unfinishedIdx: index("subscription_discount_unfinished_idx")
+      .on(table.status, table.updatedAt)
+      .where(sql`${table.status} <> 'finished'`),
+    priceCheck: check(
+      "subscription_discount_price_check",
+      sql`${table.discountedPriceMinor} > 0`
+    ),
+    totalChargesCheck: check(
+      "subscription_discount_total_charges_check",
+      sql`${table.totalCharges} > 0`
+    ),
+    usedChargesCheck: check(
+      "subscription_discount_used_charges_check",
+      sql`${table.usedCharges} BETWEEN 0 AND ${table.totalCharges}`
+    ),
+  })
+);
+
+export type SubscriptionDiscount = InferSelectModel<
+  typeof subscriptionDiscount
+>;
 
 // Payment lifecycle tracking for redirect recovery. `kind` distinguishes a
 // recurring subscription purchase from a one-off top-up (top-up flow TBD).
