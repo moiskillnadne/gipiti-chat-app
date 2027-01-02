@@ -628,6 +628,7 @@ export const landingV2Footer = {
   pricing: "Цены",
   blog: "Блог",
   docs: "Документация",
+  app: "Приложение",
   documents: [
     { label: "Оферта", href: "/legal/offer" },
     { label: "Политика данных", href: "/legal/privacy" },

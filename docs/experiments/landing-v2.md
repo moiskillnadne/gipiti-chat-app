@@ -51,6 +51,12 @@ exposure. **The test does not start until every page is listed.**
   landings have one version, in the new design, for everyone: they are not in
   `SITE_PAGES`, report no exposure and are not switched by the flag. A visitor
   who enters through one and goes on to a page of the test is exposed there.
+- **2027-01-02**: both footers, the old one and the new one, got the link
+  «Приложение» to `/app`, the page of the Android app, at once. The page has one
+  version, in the new design, for everyone: it is not in `SITE_PAGES`, reports no
+  exposure and is not switched by the flag. The old `/legal/*` pages have no
+  footer, so the link is not on them: of the legal pages only the new version's
+  have it, as with the «Задачи» links.
 
 ## How it works
 
