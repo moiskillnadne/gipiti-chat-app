@@ -2,10 +2,10 @@ import { gunzipSync } from "node:zlib";
 
 import type { ErrorTrackerUpstream } from "@/server/modules/app-errors/read-upstream";
 
-/** What a sender says about itself, besides the report. */
+/** What a sender says about itself outside the report. */
 export type SenderAuth = {
-  /** Whether the key it names, wherever it names one, is ours. */
-  isOurs: boolean;
+  /** Every key named in the header and the query; usually one. */
+  keys: string[];
   /** The SDK's name and version, such as `sentry.cocoa/9.38.0`. */
   client: string | null;
 };
@@ -32,7 +32,7 @@ const readAuthHeader = (headers: Headers): Map<string, string> => {
  * Whether the `dsn` of the envelope's own header (its first line) names our
  * project and key. Its host is ours (`gipiti.ru`), so it is not compared.
  */
-const isEnvelopeDsnOurs = (
+export const isEnvelopeDsnOurs = (
   body: Uint8Array,
   contentEncoding: string | null,
   { projectId, publicKey }: ErrorTrackerUpstream
@@ -54,15 +54,12 @@ const isEnvelopeDsnOurs = (
 };
 
 /**
- * Who sent the envelope. The key comes in `X-Sentry-Auth` (the Android and iOS
- * SDKs), in `?sentry_key=` (the JavaScript one) or, with neither, only in the
- * envelope's header. A key in any of the two first places must be ours.
+ * The key comes in `X-Sentry-Auth` (the Android and iOS SDKs), in
+ * `?sentry_key=` (the JavaScript one) or, with neither, only in the envelope's
+ * header (`isEnvelopeDsnOurs`). Read from the request alone, so that a wrong
+ * key is refused before the body is.
  */
-export const readSenderAuth = (
-  request: Request,
-  body: Uint8Array,
-  upstream: ErrorTrackerUpstream
-): SenderAuth => {
+export const readSenderAuth = (request: Request): SenderAuth => {
   const header = readAuthHeader(request.headers);
   const query = new URL(request.url).searchParams;
   const keys = [header.get("sentry_key"), query.get("sentry_key")].filter(
@@ -71,14 +68,7 @@ export const readSenderAuth = (
   const client = header.get("sentry_client") ?? query.get("sentry_client");
 
   return {
-    isOurs:
-      keys.length > 0
-        ? keys.every((key) => key === upstream.publicKey)
-        : isEnvelopeDsnOurs(
-            body,
-            request.headers.get("content-encoding"),
-            upstream
-          ),
+    keys,
     client: client && CLIENT_PATTERN.test(client) ? client : null,
   };
 };

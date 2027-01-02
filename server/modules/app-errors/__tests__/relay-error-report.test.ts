@@ -6,6 +6,7 @@ import { checkAppErrorsRateLimit } from "@/server/http/rate-limit";
 import { parseDsn } from "@/server/modules/app-errors/read-upstream";
 import {
   APP_ERROR_MAX_BYTES,
+  BODY_READ_TIMEOUT_MS,
   relayErrorReport,
 } from "@/server/modules/app-errors/relay-error-report";
 
@@ -154,6 +155,33 @@ describe("relayErrorReport", () => {
 
     expect(response.status).toBe(413);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a wrong key before it reads the body", async () => {
+    const request = report({
+      "x-sentry-auth": `Sentry sentry_key=${OTHER_KEY}`,
+    });
+
+    await relayErrorReport(request, PROJECT);
+
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("gives up on a body that does not arrive", async () => {
+    vi.useFakeTimers();
+    const request = new Request(URL_BASE, {
+      method: "POST",
+      headers: { "x-sentry-auth": `Sentry sentry_key=${KEY}` },
+      body: new ReadableStream(),
+      duplex: "half",
+    } as RequestInit);
+
+    const answer = relayErrorReport(request, PROJECT);
+    await vi.advanceTimersByTimeAsync(BODY_READ_TIMEOUT_MS);
+
+    expect((await answer).status).toBe(408);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("tells the SDK to wait past the rate limit", async () => {

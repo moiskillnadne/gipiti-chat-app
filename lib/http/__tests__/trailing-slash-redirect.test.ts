@@ -4,9 +4,11 @@
  * address of the app's error reports.
  */
 import type { NextConfig } from "next";
+import { buildCustomRoute } from "next/dist/lib/build-custom-route";
 import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
 
+import { TRAILING_SLASH_REDIRECT } from "@/lib/http/trailing-slash-redirect";
 import siteConfig from "@/next.config";
 
 const ORIGIN = "https://gipiti.ru";
@@ -111,4 +113,31 @@ describe("the redirect of a trailing slash", () => {
 
     expect(status).toBe(200);
   });
+
+  it.each([
+    "https://gipiti.ru//evil.com/",
+    "https://gipiti.ru///",
+    "https://gipiti.ru/models//x/",
+    "https://gipiti.ru/\\evil.com/",
+    "https://gipiti.ru/%2F%2Fevil.com/",
+    "https://gipiti.ru/%5Cevil.com/",
+  ])("never leaves the site from %s, as Next does not", async (address) => {
+    const byNext = await answer({}, address);
+    const bySite = await answer(siteConfig, address);
+
+    expect(bySite).toEqual(byNext);
+    expect(new URL(bySite.location ?? "/", ORIGIN).origin).toBe(ORIGIN);
+  });
+
+  // `URL` turns a backslash into a slash, so the path is matched as it is.
+  it.each(["/\\evil.com/", "/\\/evil.com/", "//evil.com/"])(
+    "does not match the raw path %s",
+    (path) => {
+      const { regex } = buildCustomRoute("redirect", TRAILING_SLASH_REDIRECT, [
+        "/_next/",
+      ]) as { regex: string };
+
+      expect(new RegExp(regex, "i").test(path)).toBe(false);
+    }
+  );
 });

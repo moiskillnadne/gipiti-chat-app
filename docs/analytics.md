@@ -91,6 +91,19 @@ sinks. Call sites never name a tool.
 | `payment_unconfirmed` | `kind` | the subscription poll ended `timed_out` (30 s without a confirmation); the payment may still succeed through a late webhook, so it is not a failure. Once per intent and browser (`trackOnce`, `scope: "browser"`) |
 | `payment_succeeded` | `kind`, `amountMinor`, `currencyCode` | poll `succeeded` in `use-payment.ts` (also redirect recovery) and in the top-up poll, `checkStatusOnce` (recheck, dropped-flow recovery); once per intent id and browser (`trackOnce`, `scope: "browser"`: a bank app returning into a new tab does not report twice) |
 
+`payment_succeeded` on the client means "the browser saw the payment succeed".
+The exact money facts stay in `Transaction`; the funnel counts payments from
+there, not from this event.
+
+An edited or regenerated message is not a `message_sent`; only a new user message
+is. `blog_cta` and the quota dialog's `paywall_cta_clicked` fire right before a
+full page load, so Metrika may lose some of them (our own beacon sink does not
+have that problem).
+
+`trackOnce(key, fire, { scope })` (`client/shared/analytics/track-once.ts`) guards an event
+that an effect or a recovery path can repeat with a `sessionStorage` marker (`scope: "tab"`, the default) or a `localStorage` one (`scope: "browser"`); a
+storage error means "fire anyway".
+
 ### The mobile app's events
 
 Sent by the mobile app alone, to the same journal, never to
@@ -105,19 +118,6 @@ them. Props hold no text, address, file name or link.
 | `app_auth_failed` | `flow`, `method`, `reason` (a snake_case code) |
 | `app_message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` |
 | `app_answer_failed` | `code` (a snake_case code), `mode` |
-
-`payment_succeeded` on the client means "the browser saw the payment succeed".
-The exact money facts stay in `Transaction`; the funnel counts payments from
-there, not from this event.
-
-An edited or regenerated message is not a `message_sent`; only a new user message
-is. `blog_cta` and the quota dialog's `paywall_cta_clicked` fire right before a
-full page load, so Metrika may lose some of them (our own beacon sink does not
-have that problem).
-
-`trackOnce(key, fire, { scope })` (`client/shared/analytics/track-once.ts`) guards an event
-that an effect or a recovery path can repeat with a `sessionStorage` marker (`scope: "tab"`, the default) or a `localStorage` one (`scope: "browser"`); a
-storage error means "fire anyway".
 
 ## Metrika goals to create
 

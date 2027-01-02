@@ -10,9 +10,14 @@
  * `proxy.ts`, for every path (pages, API, files, `/.well-known`), status 308,
  * query kept. One difference: Next keeps a redirect of the config away from
  * `/_next/`, where nothing is asked for with a slash.
+ *
+ * No segment may be empty, and the first holds no backslash: the destination
+ * is the matched path, and `//evil.com` or `/\evil.com` as a `Location` leaves
+ * the site.
  */
 export const TRAILING_SLASH_REDIRECT = {
-  source: "/:path((?!api/v1/app-errors/api/[^/]+/envelope/$).+)/",
+  source:
+    "/:path((?!api/v1/app-errors/api/[^/]+/envelope/$)[^/\\\\]+(?:/[^/]+)*)/",
   destination: "/:path",
   permanent: true,
 };

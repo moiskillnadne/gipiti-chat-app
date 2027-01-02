@@ -7,7 +7,10 @@
 import { getClientIp } from "@/server/http/client-ip";
 import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
 import { checkAppErrorsRateLimit } from "@/server/http/rate-limit";
-import { readSenderAuth } from "@/server/modules/app-errors/read-envelope-auth";
+import {
+  isEnvelopeDsnOurs,
+  readSenderAuth,
+} from "@/server/modules/app-errors/read-envelope-auth";
 import { readLimitedBody } from "@/server/modules/app-errors/read-limited-body";
 import {
   type ErrorTrackerUpstream,
@@ -20,6 +23,7 @@ import {
  */
 export const APP_ERROR_MAX_BYTES = 2 * 1024 * 1024;
 
+export const BODY_READ_TIMEOUT_MS = 15_000;
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const RATE_LIMITED_RETRY_SECONDS = 60;
 /** What makes an SDK back off. */
@@ -76,13 +80,26 @@ export const relayErrorReport = async (
     return refuse(429, { "retry-after": String(RATE_LIMITED_RETRY_SECONDS) });
   }
 
-  const body = await readLimitedBody(request, APP_ERROR_MAX_BYTES);
-  if (!body) {
-    return refuse(413);
+  const { keys, client } = readSenderAuth(request);
+  if (keys.some((key) => key !== upstream.publicKey)) {
+    return refuse(403);
   }
 
-  const { isOurs, client } = readSenderAuth(request, body, upstream);
-  if (!isOurs) {
+  const read = await readLimitedBody(request, {
+    maxBytes: APP_ERROR_MAX_BYTES,
+    timeoutMs: BODY_READ_TIMEOUT_MS,
+  });
+  if (read.kind !== "read") {
+    return refuse(read.kind === "too_large" ? 413 : 408);
+  }
+  const { body } = read;
+
+  const isNamedInEnvelopeOnly = keys.length === 0;
+  const contentEncoding = request.headers.get("content-encoding");
+  if (
+    isNamedInEnvelopeOnly &&
+    !isEnvelopeDsnOurs(body, contentEncoding, upstream)
+  ) {
     return refuse(403);
   }
 
