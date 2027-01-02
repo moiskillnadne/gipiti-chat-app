@@ -67,14 +67,15 @@ export const memoryContract = {
       ...unauthorizedError,
       ...memoryForbiddenWithReason,
       ...notFoundError,
+      ...memoryBadRequestWithReason,
     })
     .route({
       method: "PATCH",
       path: "/memory",
       spec: callerAccess("required"),
       inputStructure: "detailed",
-      summary: "Turn remembering on or off",
-      description: `The stored facts stay either way. Turned on again, nothing written while it was off is read. ${NOTE}`,
+      summary: "Turn remembering, or the search of past chats, on or off",
+      description: `\`isEnabled\`: remembering; the stored facts stay either way, and turned on again, nothing written while it was off is read. \`isChatSearchEnabled\`: the account's search of past chats, which touches nothing remembered. Send at least one. ${NOTE}`,
       tags: MEMORY_TAGS,
     })
     .input(updateMemoryInputSchema)

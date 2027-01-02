@@ -46,7 +46,7 @@ call without a result (the answer was cut off) stays `input-available`.
 
 In a finished call, `output.error` (`failed`) means it did not work, and `output.refusalReason`
 (`balance`, `disabled`, `limit`) means it was not run. Then there is nothing else in `output`,
-but `isEmailBonusOffered` on a refused picture. The text a model writes after such a refusal is its
+but `isEmailBonusOffered` on a refused picture and `scope` of `tool-searchChats` and `tool-readChat`. The text a model writes after such a refusal is its
 own and may mention topping up.
 
 | `type` | `input` | `output` |
@@ -54,6 +54,8 @@ own and may mention topping up.
 | `tool-webSearch` | `query` | `results[]`: `url`, `title` |
 | `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?`. `success: false`: this page was not read, do not list it; if no page was read, the step failed |
 | `tool-readProjectFile` | `file` (name or number) | `fileName` |
+| `tool-searchChats` | `query?` | `scope` (`account`: chats outside projects; `project`: chats of this chat's project), `chats[]`: `id`, `title?`, `lastMessageAt?`. An empty list: nothing was found. A deleted chat leaves the list |
+| `tool-readChat` | `page?` | `scope`, `chatId`, `title?`, `lastMessageAt?`. After the chat was deleted: `scope`, `chatId`, `lastMessageAt?`, `isDeleted: true` |
 | `tool-calculator` | `expression` | `result`, `formatted` (both strings) |
 | `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). `actionId` comes only with `pending`, see "A change that waits for the user". A part that came by stream says `awaiting_confirmation` and may be old: read its state by `actionId` |
 | `tool-askUser` | `title?`, `questions[]`: `question`, `options[]` (`label`, `description?`), `isMultiple?` | `status: shown`. The user's answers are the next user message. Only the last message's questions are still open, and not when it has `data-interrupted`. A call that never showed its questions is left out |

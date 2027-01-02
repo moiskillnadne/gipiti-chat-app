@@ -390,3 +390,93 @@ describe("a stored message as the app gets it", () => {
     ]);
   });
 });
+
+describe("a search and a read of past chats", () => {
+  const found = {
+    id: "chat-2",
+    title: "Budget",
+    lastMessageAt: "2026-04-01T10:00:00.000Z",
+    snippets: [SECRET],
+  };
+
+  it("gives the app ids, titles and dates, never a snippet or a text", () => {
+    const parts = toParts([
+      tool(
+        "searchChats",
+        { query: "budget" },
+        { scope: "account", today: "2026-04-02", chats: [found] }
+      ),
+      tool(
+        "readChat",
+        { chatId: "chat-2", page: 2 },
+        {
+          scope: "project",
+          chatId: "chat-2",
+          title: "Budget",
+          lastMessageAt: found.lastMessageAt,
+          page: 2,
+          pageCount: 2,
+          text: SECRET,
+        }
+      ),
+    ]);
+
+    expect(parts.map(({ input, output }) => ({ input, output }))).toEqual([
+      {
+        input: { query: "budget" },
+        output: {
+          scope: "account",
+          chats: [
+            {
+              id: "chat-2",
+              title: "Budget",
+              lastMessageAt: found.lastMessageAt,
+            },
+          ],
+        },
+      },
+      {
+        input: { page: 2 },
+        output: {
+          scope: "project",
+          chatId: "chat-2",
+          title: "Budget",
+          lastMessageAt: found.lastMessageAt,
+        },
+      },
+    ]);
+    expect(JSON.stringify(parts)).not.toContain(SECRET);
+    expect(messageSchema.shape.parts.parse(parts)).toEqual(parts);
+  });
+
+  it("keeps the scope of a refusal and marks a deleted chat", () => {
+    const parts = toParts([
+      tool(
+        "searchChats",
+        {},
+        {
+          scope: "account",
+          error: SECRET,
+          refusalReason: "disabled",
+        }
+      ),
+      tool("readChat", {}, { scope: "account", error: SECRET }),
+      tool(
+        "readChat",
+        {},
+        {
+          scope: "account",
+          chatId: "chat-2",
+          lastMessageAt: null,
+          isDeleted: true,
+        }
+      ),
+    ]);
+
+    expect(parts.map(({ output }) => output)).toEqual([
+      { scope: "account", refusalReason: "disabled" },
+      { scope: "account", error: "failed" },
+      { scope: "account", chatId: "chat-2", isDeleted: true },
+    ]);
+  });
+});
