@@ -209,6 +209,21 @@ describe("usePayment", () => {
     expect(result.current.state.phase).toBe("waiting");
   });
 
+  it.each([
+    [undefined, false],
+    [false, false],
+    [true, true],
+  ])(
+    "tells the widget about other payment methods: %s",
+    async (hasAlternativePaymentMethods, expected) => {
+      await renderSubscribed({ ...redirecting, hasAlternativePaymentMethods });
+
+      expect(openPaymentWidget).toHaveBeenCalledWith(
+        expect.objectContaining({ hasSubscriptionAlternativeMethods: expected })
+      );
+    }
+  );
+
   it("opens no widget for a submit the caller abandoned", async () => {
     const { result } = renderHook(() => usePayment(redirecting));
 

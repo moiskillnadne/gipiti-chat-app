@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { toLogSafeData, toLogSafePayload } from "../log-safe-payload";
+import {
+  toLogSafeData,
+  toLogSafePayload,
+  toLogSafePresence,
+} from "../log-safe-payload";
 
 const PAYER_EMAIL = "payer@example.com";
 const CARD_TOKEN = "tk_0123456789abcdef0123456789abcdef";
@@ -260,4 +264,26 @@ describe("toLogSafeData", () => {
       expect(toLogSafeData(rawData)).toBeNull();
     }
   );
+});
+
+describe("toLogSafePresence", () => {
+  it("says a token and card digits arrived without their values", () => {
+    const presence = toLogSafePresence(FULL_PAYLOAD);
+
+    expect(presence).toEqual({ hasToken: true, hasCardLastFour: true });
+    expect(JSON.stringify(presence)).not.toContain(CARD_TOKEN);
+    expect(JSON.stringify(presence)).not.toContain(FULL_PAYLOAD.CardLastFour);
+  });
+
+  it.each([
+    ["absent", {}],
+    ["empty", { Token: "", CardLastFour: "" }],
+    ["null", { Token: null, CardLastFour: null }],
+    ["not a notification", "Token=abc"],
+  ])("says neither arrived when they are %s", (_name, payload: unknown) => {
+    expect(toLogSafePresence(payload)).toEqual({
+      hasToken: false,
+      hasCardLastFour: false,
+    });
+  });
 });

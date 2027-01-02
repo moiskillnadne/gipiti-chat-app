@@ -76,13 +76,16 @@ export function buildReceipt(
   };
 }
 
+/** A way to pay other than a card. */
+export type AlternativePaymentMethod = "sbp" | "tPay" | "sberPay";
+
 /**
  * Create CloudPayments widget options with consistent configuration.
- * `hasAlternativeMethods` turns on SBP, T-Pay and SberPay (off by default).
+ * `alternativeMethods` names what is offered beside cards (none by default).
  */
 export function createWidgetOptions(
   email: string,
-  hasAlternativeMethods = false
+  alternativeMethods: readonly AlternativePaymentMethod[] = []
 ): CloudPaymentsWidgetOptions {
   return {
     language: "ru",
@@ -99,8 +102,8 @@ export function createWidgetOptions(
     cashSupport: false,
     cardInstallmentSupport: false,
     foreignSupport: false,
-    sbpSupport: hasAlternativeMethods,
-    sberPaySupport: hasAlternativeMethods,
-    tinkoffPaySupport: hasAlternativeMethods,
+    sbpSupport: alternativeMethods.includes("sbp"),
+    sberPaySupport: alternativeMethods.includes("sberPay"),
+    tinkoffPaySupport: alternativeMethods.includes("tPay"),
   };
 }

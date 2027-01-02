@@ -25,7 +25,10 @@ import { findDiscountedCharge } from "@/server/modules/subscription/discount/fin
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
-import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
+import {
+  toLogSafePayload,
+  toLogSafePresence,
+} from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
 import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
 import {
@@ -49,6 +52,16 @@ import {
 
 const RUB_MINOR_UNITS = 2;
 
+/**
+ * Methods not yet proven to create a recurrent. A card charge is left out: its
+ * handling does not change.
+ */
+const UNPROVEN_RECURRENT_METHODS: ReadonlySet<string> = new Set([
+  "Sbp",
+  "TinkoffPay",
+  "T-Pay",
+]);
+
 export async function handlePayWebhook(
   payload: CloudPaymentsPayWebhook
 ): Promise<Response> {
@@ -69,7 +82,11 @@ export async function handlePayWebhook(
   // email, card digits and IP address.
   console.log(
     "[CloudPayments:Pay] Payload: ",
-    JSON.stringify(toLogSafePayload(payload), null, 2)
+    JSON.stringify(
+      { ...toLogSafePayload(payload), ...toLogSafePresence(payload) },
+      null,
+      2
+    )
   );
 
   if (!AccountId) {
@@ -305,6 +322,23 @@ export async function handlePayWebhook(
     console.log(
       `[CloudPayments:Pay] Transaction ${transactionId} of user ${AccountId}: ${outcome}`
     );
+
+    // Paid and credited, but nothing will charge the next period.
+    if (
+      outcome === "applied" &&
+      !SubscriptionId &&
+      UNPROVEN_RECURRENT_METHODS.has(payload.PaymentMethod ?? "")
+    ) {
+      console.error(
+        `[CloudPayments:Pay] CRITICAL subscription paid without a recurrent (transaction ${transactionId}, user ${AccountId}). It will not renew.`
+      );
+      alertPaymentProblem({
+        problem: "subscription_without_recurrent",
+        title: "Подписка оплачена, но автосписание не создано",
+        transactionId,
+        userId: AccountId,
+      });
+    }
 
     if (isBeyondDiscount) {
       alertExtraDiscountCharge({

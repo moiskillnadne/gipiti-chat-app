@@ -188,6 +188,8 @@ export const usePaywallPayments = ({
   const payment = usePayment({
     ...FLOW_OPTIONS,
     hasToasts: false,
+    hasAlternativePaymentMethods:
+      paywall?.hasSubscriptionAlternativePaymentMethods ?? false,
     onSucceeded: (status) => {
       // Closed while the success was being finished: refresh, show nothing.
       if (phaseRef.current !== "idle") {

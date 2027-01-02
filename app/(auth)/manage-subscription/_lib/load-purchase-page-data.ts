@@ -4,6 +4,7 @@ import { calculateReferralBonus } from "@/lib/billing/referral-bonus";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
 import { withLoginRedirect } from "@/server/http/with-login-redirect";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
+import { checkSubscriptionAltPaymentsFlag } from "./check-subscription-alt-payments-flag";
 import { type PlanOffer, pickOfferedPlan } from "./pick-offered-plan";
 
 export type PurchasePageData = {
@@ -13,6 +14,8 @@ export type PurchasePageData = {
   minorUnits: number;
   /** The invited friend's bonus for this plan; 0 when none is due. */
   bonusMinor: number;
+  /** Whether the widget may offer SBP and T-Pay beside cards. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 /** Never throws for a failed read: the page then sells the plan as usual. */
@@ -50,16 +53,18 @@ export const loadPurchasePageData = (): Promise<PurchasePageData> => {
   const api = createServerCaller();
 
   return withLoginRedirect(async () => {
-    const [{ items }, isBonusAhead] = await Promise.all([
-      api.plans.list(),
-      readIsBonusAhead(api),
-    ]);
+    const [{ items }, isBonusAhead, hasAlternativePaymentMethods] =
+      await Promise.all([
+        api.plans.list(),
+        readIsBonusAhead(api),
+        checkSubscriptionAltPaymentsFlag(),
+      ]);
     const offer = pickOfferedPlan(items);
     const minorUnits = offer
       ? await getMinorUnits(offer.price.currencyCode)
       : 2;
     const bonusMinor = computeBonusMinor(isBonusAhead, offer);
 
-    return { offer, minorUnits, bonusMinor };
+    return { offer, minorUnits, bonusMinor, hasAlternativePaymentMethods };
   });
 };

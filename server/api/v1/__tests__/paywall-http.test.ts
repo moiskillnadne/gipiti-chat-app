@@ -59,6 +59,7 @@ const FLAGS = [
   "isEmailBonusOffered",
   "hasFirstPaymentBonus",
   "hasAlternativePaymentMethods",
+  "hasSubscriptionAlternativePaymentMethods",
 ] as const;
 
 const handlers = createHandler(v1Router, { prefix: PREFIX });
@@ -77,6 +78,8 @@ const paywallWith = (trueFlag: (typeof FLAGS)[number]): Paywall => ({
   isEmailBonusOffered: trueFlag === "isEmailBonusOffered",
   hasFirstPaymentBonus: trueFlag === "hasFirstPaymentBonus",
   hasAlternativePaymentMethods: trueFlag === "hasAlternativePaymentMethods",
+  hasSubscriptionAlternativePaymentMethods:
+    trueFlag === "hasSubscriptionAlternativePaymentMethods",
   topupBounds: { currencyCode: "RUB", minMinor: 50_000, maxMinor: 5_000_000 },
 });
 
@@ -104,6 +107,8 @@ describe("GET /me/paywall", () => {
       isEmailBonusOffered: trueFlag === "isEmailBonusOffered",
       hasFirstPaymentBonus: trueFlag === "hasFirstPaymentBonus",
       hasAlternativePaymentMethods: trueFlag === "hasAlternativePaymentMethods",
+      hasSubscriptionAlternativePaymentMethods:
+        trueFlag === "hasSubscriptionAlternativePaymentMethods",
       topup: { min: rub(50_000), max: rub(5_000_000) },
     });
     expect(loadPaywall).toHaveBeenCalledWith(USER_ID);

@@ -10,6 +10,7 @@ const flagMocks = vi.hoisted(() => ({
   isPaywallEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
   isRetentionDiscountEnabled: vi.fn(),
+  isSubscriptionAltPaymentsEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   gmail: vi.fn(),
   linear: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("@/server/flags", () => ({
   isPaywallEnabled: flagMocks.isPaywallEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isRetentionDiscountEnabled: flagMocks.isRetentionDiscountEnabled,
+  isSubscriptionAltPaymentsEnabled: flagMocks.isSubscriptionAltPaymentsEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
   INTEGRATION_FLAGS: {
     gmail: Object.assign(flagMocks.gmail, { key: "isGmailIntegrationEnabled" }),
@@ -47,6 +49,7 @@ describe("readAnalyticsFlags", () => {
     flagMocks.gmail.mockResolvedValue(false);
     flagMocks.linear.mockResolvedValue(true);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
+    flagMocks.isSubscriptionAltPaymentsEnabled.mockResolvedValue(true);
   });
 
   it("returns every user-targeted flag by name", async () => {
@@ -63,6 +66,7 @@ describe("readAnalyticsFlags", () => {
       isPaywallEnabled: true,
       isReferralProgramEnabled: false,
       isRetentionDiscountEnabled: true,
+      isSubscriptionAltPaymentsEnabled: true,
       isTopupAltPaymentsEnabled: false,
     });
   });
@@ -83,6 +87,7 @@ describe("readAnalyticsFlags", () => {
       isPaywallEnabled: true,
       isReferralProgramEnabled: false,
       isRetentionDiscountEnabled: true,
+      isSubscriptionAltPaymentsEnabled: true,
     });
     expect(console.error).toHaveBeenCalledWith(
       "[analytics] Could not evaluate the isTopupAltPaymentsEnabled flag",

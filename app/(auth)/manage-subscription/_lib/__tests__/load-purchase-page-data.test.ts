@@ -4,6 +4,9 @@ import { loadPurchasePageData } from "@/app/(auth)/manage-subscription/_lib/load
 import { pickOfferedPlan } from "@/app/(auth)/manage-subscription/_lib/pick-offered-plan";
 
 const api = vi.hoisted(() => ({ listPlans: vi.fn(), getMe: vi.fn() }));
+const flags = vi.hoisted(() => ({ isSubscriptionAltPaymentsEnabled: vi.fn() }));
+
+vi.mock("@/server/flags", () => flags);
 
 vi.mock("@/server/api/_kit/server-caller", () => ({
   createServerCaller: () => ({
@@ -27,6 +30,7 @@ const invited = { firstPaymentBonus: { percent: 15 } };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flags.isSubscriptionAltPaymentsEnabled.mockResolvedValue(false);
   api.listPlans.mockResolvedValue({ items: [] });
   api.getMe.mockResolvedValue(invited);
   vi.mocked(pickOfferedPlan).mockReturnValue(offerOf(99_900));
@@ -60,6 +64,27 @@ describe("the invite bonus of the purchase page", () => {
     const data = await loadPurchasePageData();
 
     expect(data).toMatchObject({ bonusMinor: 0, offer: offerOf(99_900) });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
+
+describe("the payment methods of the purchase page", () => {
+  it.each([true, false])("follow the flag: %s", async (isEnabled) => {
+    flags.isSubscriptionAltPaymentsEnabled.mockResolvedValue(isEnabled);
+
+    const data = await loadPurchasePageData();
+
+    expect(data.hasAlternativePaymentMethods).toBe(isEnabled);
+  });
+
+  it("are cards only when the flag cannot be read", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    flags.isSubscriptionAltPaymentsEnabled.mockRejectedValue(new Error("down"));
+
+    const data = await loadPurchasePageData();
+
+    expect(data.hasAlternativePaymentMethods).toBe(false);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
   });

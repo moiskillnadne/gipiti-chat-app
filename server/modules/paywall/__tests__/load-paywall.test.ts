@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isPaywallEnabled, isTopupAltPaymentsEnabled } from "@/server/flags";
+import {
+  isPaywallEnabled,
+  isSubscriptionAltPaymentsEnabled,
+  isTopupAltPaymentsEnabled,
+} from "@/server/flags";
 import { PAYWALL_FLAG_TIMEOUT_MS } from "@/server/http/read-paywall-flag";
 import { getBalance } from "@/server/modules/billing/balance";
 import { canGetEmailBonus } from "@/server/modules/billing/can-get-email-bonus";
@@ -13,6 +17,7 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 vi.mock("@/server/flags", () => ({
   isPaywallEnabled: { run: vi.fn() },
+  isSubscriptionAltPaymentsEnabled: { run: vi.fn() },
   isTopupAltPaymentsEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
@@ -43,6 +48,7 @@ const OFF = {
   isEmailBonusOffered: false,
   hasFirstPaymentBonus: false,
   hasAlternativePaymentMethods: false,
+  hasSubscriptionAlternativePaymentMethods: false,
   topupBounds: null,
 };
 
@@ -163,6 +169,32 @@ describe("loadPaywall", () => {
 
     expect(paywall?.isEligible).toBe(true);
     expect(paywall?.hasAlternativePaymentMethods).toBe(false);
+  });
+
+  it.each([true, false])(
+    "says whether a subscription may skip the card: %s",
+    async (isEnabled) => {
+      vi.mocked(isSubscriptionAltPaymentsEnabled.run).mockResolvedValue(
+        isEnabled
+      );
+
+      const paywall = await loadPaywall(USER_ID);
+
+      expect(paywall?.hasSubscriptionAlternativePaymentMethods).toBe(isEnabled);
+      expect(paywall?.hasAlternativePaymentMethods).toBe(true);
+    }
+  );
+
+  it("counts an unreadable subscription methods flag as off", async () => {
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    vi.mocked(isSubscriptionAltPaymentsEnabled.run).mockRejectedValue(
+      new Error("x")
+    );
+
+    const paywall = await loadPaywall(USER_ID);
+
+    expect(paywall?.isEligible).toBe(true);
+    expect(paywall?.hasSubscriptionAlternativePaymentMethods).toBe(false);
   });
 
   it.each([

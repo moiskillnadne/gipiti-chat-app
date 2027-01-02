@@ -125,3 +125,24 @@ export const toLogSafePayload = (payload: unknown): LogSafePayload => {
     Data: toLogSafeData(payload.Data),
   };
 };
+
+export type LogSafePresence = {
+  hasToken: boolean;
+  hasCardLastFour: boolean;
+};
+
+const isFilled = (value: unknown): boolean =>
+  (typeof value === "string" && value !== "") || typeof value === "number";
+
+/**
+ * Whether a notification carried a recurrent token and card digits, which
+ * tells what a payment method gives us. Booleans only, never the values.
+ */
+export const toLogSafePresence = (payload: unknown): LogSafePresence => {
+  const source = isRecord(payload) ? payload : {};
+
+  return {
+    hasToken: isFilled(source.Token),
+    hasCardLastFour: isFilled(source.CardLastFour),
+  };
+};

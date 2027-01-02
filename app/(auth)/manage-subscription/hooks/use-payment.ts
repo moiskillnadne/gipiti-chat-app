@@ -78,6 +78,8 @@ type PaymentSuccessHandling =
 export type UsePaymentOptions = PaymentSuccessHandling & {
   /** The screen that takes the payment. */
   source: CheckoutSource;
+  /** Offer SBP and T-Pay beside cards (`isSubscriptionAltPaymentsEnabled`). */
+  hasAlternativePaymentMethods?: boolean;
   /** Off for a screen that shows every outcome itself. */
   hasToasts?: boolean;
   /** Off for a screen that shows failures itself; follows `hasToasts`. */
@@ -114,6 +116,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
     hasToasts = true,
     hasFailureToasts = hasToasts,
     isCancelDeclined = true,
+    hasAlternativePaymentMethods = false,
   } = options;
   const t = useTranslations("auth.subscription");
   const tErrors = useTranslations("errors");
@@ -540,6 +543,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         openPaymentWidget({
           cloudpayments: intent.cloudpayments,
           returnUrl: buildReturnUrl(intent.id),
+          hasSubscriptionAlternativeMethods: hasAlternativePaymentMethods,
           callbacks: {
             onSuccess: async () => {
               hasWidgetReportedOutcome = true;
@@ -622,6 +626,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
     [
       source,
       isCancelDeclined,
+      hasAlternativePaymentMethods,
       t,
       tErrors,
       followIntent,

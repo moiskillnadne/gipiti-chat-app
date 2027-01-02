@@ -23,6 +23,8 @@ type ManageSubscriptionPageClientProps = {
   minorUnits: number;
   /** The invited friend's bonus for the plan; 0 when none is due. */
   bonusMinor: number;
+  /** Whether the widget may offer SBP and T-Pay beside cards. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 /** "999" for 99900 minor units, "999,50" for 99950. */
@@ -65,6 +67,7 @@ function ManageSubscriptionContent({
   offer,
   minorUnits,
   bonusMinor,
+  hasAlternativePaymentMethods,
 }: ManageSubscriptionPageClientProps) {
   const t = useTranslations("auth.subscription");
   const tPlans = useTranslations("auth.subscription.plansPage");
@@ -73,6 +76,7 @@ function ManageSubscriptionContent({
 
   const { state, subscribe, recheck, reset } = usePayment({
     source: "purchase_page",
+    hasAlternativePaymentMethods,
     successRedirectUrl: "/account",
     // Failures stay on screen in the overlay.
     hasFailureToasts: false,

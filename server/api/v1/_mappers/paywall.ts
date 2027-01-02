@@ -8,5 +8,7 @@ export const toPaywallDto = (paywall: Paywall): PaywallOutput => ({
   isEmailBonusOffered: paywall.isEmailBonusOffered,
   hasFirstPaymentBonus: paywall.hasFirstPaymentBonus,
   hasAlternativePaymentMethods: paywall.hasAlternativePaymentMethods,
+  hasSubscriptionAlternativePaymentMethods:
+    paywall.hasSubscriptionAlternativePaymentMethods,
   topup: toTopupBoundsDto(paywall.topupBounds),
 });

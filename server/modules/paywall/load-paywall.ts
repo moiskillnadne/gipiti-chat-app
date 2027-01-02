@@ -1,6 +1,7 @@
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import {
   readPaywallFlag,
+  readSubscriptionAltPaymentsFlag,
   readTopupAltPaymentsFlag,
 } from "@/server/http/read-paywall-flag";
 import { getBalance } from "@/server/modules/billing/balance";
@@ -20,6 +21,7 @@ export type Paywall = PaywallAccess & {
   isEmailBonusOffered: boolean;
   hasFirstPaymentBonus: boolean;
   hasAlternativePaymentMethods: boolean;
+  hasSubscriptionAlternativePaymentMethods: boolean;
   topupBounds: TopupBounds | null;
 };
 
@@ -30,6 +32,7 @@ const NO_PAYWALL: Paywall = {
   isEmailBonusOffered: false,
   hasFirstPaymentBonus: false,
   hasAlternativePaymentMethods: false,
+  hasSubscriptionAlternativePaymentMethods: false,
   topupBounds: null,
 };
 
@@ -73,11 +76,13 @@ export const loadPaywall = async (userId: string): Promise<Paywall | null> => {
     isEmailBonusOffered,
     isFirstPaymentBonusAhead,
     hasAlternativePaymentMethods,
+    hasSubscriptionAlternativePaymentMethods,
     minorUnits,
   ] = await Promise.all([
     canGetEmailBonus(userId),
     hasFirstPaymentBonus(userId),
     readTopupAltPaymentsFlag(userId),
+    readSubscriptionAltPaymentsFlag(userId),
     getMinorUnits(DEFAULT_CURRENCY_CODE),
   ]);
 
@@ -89,6 +94,7 @@ export const loadPaywall = async (userId: string): Promise<Paywall | null> => {
       isFirstPaymentBonusAhead &&
       (balanceCurrencyCode ?? DEFAULT_CURRENCY_CODE) === DEFAULT_CURRENCY_CODE,
     hasAlternativePaymentMethods,
+    hasSubscriptionAlternativePaymentMethods,
     topupBounds: getTopupBounds({
       isTester: user.isTester,
       minorUnits,

@@ -85,7 +85,7 @@ await createSubscription({
 Webhooks are received at `/api/webhooks/cloudpayments?type={webhookType}` and automatically validated. The handler processes different webhook types and updates the database accordingly.
 
 ### Payment methods
-- Top-ups offer SBP, T-Pay and SberPay behind the `isTopupAltPaymentsEnabled` flag; subscriptions stay card and Mir Pay only until CloudPayments confirms that these methods give a token for auto-renewal.
+- Top-ups offer SBP, T-Pay and SberPay behind the `isTopupAltPaymentsEnabled` flag; behind `isSubscriptionAltPaymentsEnabled` a subscription also offers SBP and T-Pay (not SberPay), and whether they give auto-renewal is being verified.
 - Notifications carry `PaymentMethod`: `TinkoffPay` for T-Pay (gateway `Tbank`; the docs' example says `T-Pay`), `Sbp` for SBP per the docs. The top-up handlers read no card field.
 - SBP refunds are asynchronous: the final status comes in the Refund notification.
 - `check` for a top-up refuses an expired intent, while `pay` still credits it.
