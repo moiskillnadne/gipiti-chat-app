@@ -71,8 +71,9 @@ export function ComposerFrame({
         type="file"
       />
 
-      {spendBanner.isVisible && spendBanner.threshold !== null && (
+      {spendBanner.isVisible && (
         <BalanceSpendBanner
+          offer={spendBanner.offer}
           onDismiss={spendBanner.dismiss}
           percent={spendBanner.percent}
           threshold={spendBanner.threshold}

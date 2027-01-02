@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
+import { useReportPaywallBusy } from "@/components/paywall/paywall-context";
 import { QuestionCard } from "@/components/questions/question-card";
 import type { ComposerQuestions } from "@/components/questions/questions-types";
 import { useModel } from "@/contexts/model-context";
@@ -163,6 +164,11 @@ function PureMultimodalInput({
     hasFilesNotice: photoLimitNotice !== null,
     isDictating: voice.isActive,
   });
+
+  // The payment window does not open by itself over any of these.
+  useReportPaywallBusy(
+    hasText || hasFiles || voice.isActive || isStreaming || questions !== null
+  );
 
   // After a dictation the toolbar comes back with a swap, not on first render.
   const hasDictatedRef = useRef(false);
