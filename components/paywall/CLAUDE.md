@@ -1,0 +1,43 @@
+# Paywall window
+
+The window of the chat that shows the price and takes the payment in place. Server side (who may
+see it): `server/modules/paywall/CLAUDE.md`. Plan:
+`docs/plans/2027-01-02-paywall-s-tsenoy-v-chate.md`.
+
+## Where things are
+
+- `paywall-provider.tsx`, mounted once in `app/(chat)/layout.tsx`. Until `GET /me/paywall` says
+  `isEligible`, and on an error, the chat keeps today's banner and quota dialog. The chat reaches
+  it through `paywall-context.ts` (`null` outside the layout) and `use-paywall-chat.ts`.
+- `paywall-rules.ts` (pure): visits, thresholds, epochs, the cut-answer notice, the heading.
+  `paywall-memory.ts` keeps it per account in `localStorage`, with the tab's memory as fallback.
+- `use-paywall-triggers.ts`: after an answer (2 s), a new visit (1 s), at once for a cut answer
+  or a refused request. Only these two ignore "the user is busy" and "one window a visit".
+- `paywall-root.tsx` and everything under it loads on demand (`next/dynamic`): do not import it,
+  or the payment hooks, from a file of the chat bundle.
+- `use-paywall-payments.ts` drives `usePayment` and `useTopupFlow`; `paywall-view.ts` picks the
+  screen.
+
+## Never a second payment while one is unresolved
+
+- `paywall-payment-marker.ts` is one record per account, shared by the tabs. It holds the intent
+  from the moment the widget reports the payment (not from its opening: a widget closed without
+  paying blocks nothing) until someone sees that intent succeed, or 45 minutes pass.
+- While it is held, the window shows «not confirmed» for both kinds of payment. `subscribe` and
+  `submitTopup` read it again before making an intent.
+- `useTopupFlow` does not say that the widget reported: `isTopupReported` reads it from
+  «processing» being written anew. A change to how that hook sets its stage must keep
+  `tests/e2e/paywall.test.ts` green.
+
+## Rules
+
+- The legal text under the price is approved by the owner word for word (`paywall-legal.tsx`,
+  `paywall.period.*` and `paywall.legal.*`); a unit test and an e2e pin it.
+- Every word about the period follows the offered plan: a tester's plan is a short one.
+- Amounts come from `GET /plans`, the balance and constants, never from a translation string.
+- What the window must not interrupt reports itself with `useReportPaywallBusy`; an open dialog,
+  sheet or menu is found in the DOM by its role (`paywall-busy.ts`).
+- The preview (`?paywall=50|75|empty`, testers) writes no memory and sends no `paywall_*`
+  events; its payments and their events are real.
+- A window opened to show a recovered payment sends no `paywall_shown`.
+- e2e: `tests/e2e/paywall.test.ts` (seed in `tests/e2e/helpers/paywall-seed.ts`).
