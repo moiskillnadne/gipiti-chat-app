@@ -1727,3 +1727,133 @@ export const analyticsEvent = pgTable(
 );
 
 export type AnalyticsEvent = InferSelectModel<typeof analyticsEvent>;
+
+// ============================================================================
+// LETTERS (GIPITI's letters after an address is confirmed)
+// ============================================================================
+
+// Why letters 2-5 are stopped for good. A plain unsubscribe is not a stop: it
+// is a withdrawal in `emailConsent`.
+export type EmailStopReason = "complaint" | "bounce";
+
+// One row per account that has a confirmed address.
+export const emailState = pgTable("EmailState", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  // When the welcome letter's series began. Null: the account gets no welcome
+  // letter (confirmed before the launch or while the flag was off).
+  seriesStartedAt: timestamp("series_started_at"),
+  // When the user closed the consent banner of the chat.
+  bannerClosedAt: timestamp("banner_closed_at"),
+  // Set by the job when the balance is first seen below the threshold, cleared
+  // when it is back above: it tells "became low" from "is still low".
+  lowBalanceSince: timestamp("low_balance_since"),
+  // Set: letters 2-5 are never sent again.
+  stoppedAt: timestamp("stopped_at"),
+  stopReason: varchar("stop_reason", { length: 16 }).$type<EmailStopReason>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type EmailState = InferSelectModel<typeof emailState>;
+
+// Where a consent was given or withdrawn.
+export type EmailConsentSource =
+  | "verify_page"
+  | "chat_banner"
+  | "account"
+  | "email_link"
+  | "one_click"
+  | "complaint"
+  | "bounce";
+
+// Append-only: the account's row with the highest id is in force. Two quick
+// changes may share a timestamp; the writer holds a lock on the account, so the
+// ids are in order.
+export const emailConsent = pgTable(
+  "EmailConsent",
+  {
+    id: bigint("id", { mode: "number" })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // True: the user agreed to the letters; false: withdrew.
+    isGranted: boolean("is_granted").notNull(),
+    // The address at that moment.
+    email: varchar("email", { length: 255 }).notNull(),
+    source: varchar("source", { length: 24 })
+      .$type<EmailConsentSource>()
+      .notNull(),
+    // The consent wording the user was shown. Null only for a withdrawal.
+    textVersion: varchar("text_version", { length: 32 }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("email_consent_user_idx").on(table.userId, table.id),
+    textVersionCheck: check(
+      "email_consent_text_version_check",
+      sql`NOT ${table.isGranted} OR ${table.textVersion} IS NOT NULL`
+    ),
+  })
+);
+
+export type EmailConsent = InferSelectModel<typeof emailConsent>;
+
+export type EmailKind =
+  | "welcome"
+  | "models"
+  | "saving"
+  | "low_balance"
+  | "win_back";
+
+// `claimed`: the row is taken and the letter is not confirmed as sent yet.
+export type EmailSendStatus = "claimed" | "sent" | "failed";
+
+// The log of sends.
+export const emailSend = pgTable(
+  "EmailSend",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 24 }).$type<EmailKind>().notNull(),
+    // Account, letter and period: one letter per key, also the key given to
+    // Resend.
+    dedupeKey: varchar("dedupe_key", { length: 128 }).notNull(),
+    status: varchar("status", { length: 16 })
+      .$type<EmailSendStatus>()
+      .notNull(),
+    // Calls to Resend made for this row.
+    attempts: integer("attempts").notNull().default(0),
+    // Resend's id of the letter, which its webhooks name.
+    resendId: varchar("resend_id", { length: 64 }),
+    // Why the last attempt failed.
+    errorCode: varchar("error_code", { length: 64 }),
+    // The row is written just before the first call to Resend, so this is the
+    // moment of the first attempt: the daily limit and the 24 h life of Resend's
+    // idempotency key are counted from it.
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    sentAt: timestamp("sent_at"),
+  },
+  (table) => ({
+    dedupeKeyIdx: uniqueIndex("email_send_dedupe_key_idx").on(table.dedupeKey),
+    userKindCreatedIdx: index("email_send_user_kind_created_idx").on(
+      table.userId,
+      table.kind,
+      table.createdAt
+    ),
+    // For the daily limit.
+    createdIdx: index("email_send_created_idx").on(table.createdAt),
+    resendIdIdx: uniqueIndex("email_send_resend_id_idx")
+      .on(table.resendId)
+      .where(sql`${table.resendId} IS NOT NULL`),
+  })
+);
+
+export type EmailSend = InferSelectModel<typeof emailSend>;
