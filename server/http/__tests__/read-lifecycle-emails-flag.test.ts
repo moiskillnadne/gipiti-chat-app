@@ -30,14 +30,15 @@ vi.mock("@vercel/flags-core", async (importOriginal) => {
     projectId: "prj_test",
     environment: "production",
     configUpdatedAt: 1,
-    definitions: hasFlag
-      ? {
-          isLifecycleEmailsEnabled: {
-            variants: [false, true],
-            environments: { production: isOn ? 1 : 0 },
-          },
-        }
-      : {},
+    definitions: Object.fromEntries(
+      (hasFlag ? ["isLifecycleEmailsEnabled"] : []).map((key) => [
+        key,
+        {
+          variants: [false, true],
+          environments: { production: isOn ? 1 : 0 },
+        },
+      ])
+    ),
   });
 
   const fakeFetch = (input: string | URL | Request): Promise<Response> => {
